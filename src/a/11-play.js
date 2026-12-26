@@ -16,12 +16,12 @@ const EDGE = 16;                                                                
 const Play = {
   btns: [], lvl: 'd100', hold: null,
   enter() {
-    if (Home.st) { Home.st.free(); Home.st = null; } if (this.st) this.st.free(); const kept = this.hold || this.recall(), old = kept && kept.lvl === this.lvl ? kept : null; this.hold = null; this.fly = []; this.bigDigit = null; this.tea = null; this.ex = null; this.F = null; this.phase = 'ask'; this.drag = null; this.oops = null;
+    if (Home.st) { Home.st.free(); Home.st = null; } if (this.st) this.st.free(); const kept = this.hold || this.recall(), old = kept && kept.lvl === this.lvl ? kept : null; this.hold = null; this.fly = []; this.bigDigit = null; this.tea = null; this.ex = null; this.F = null; this.phase = 'ask'; this.peekT = -9; this.trail = null; this.drag = null; this.oops = null;
     if (old) {                                                                                         // she comes back to a round that was not finished
-      this.st = new Stage(old.o, old.seed); this.n = old.n; this.lamps = old.lamps.map(l => ({ v: l.v, tone: l.tone, on: T - 9 })); this.st.light = this.lamps.map(() => 1); this.teaAt = old.teaAt; this.pals = old.pals; this.stand(); this.ask(old.ex); return;
+      this.st = new Stage(old.o, old.seed); this.n = old.n; this.lamps = old.lamps.map(l => ({ v: l.v, tone: l.tone, on: T - 9 })); this.st.light = this.lamps.map(() => 1); this.teaAt = old.teaAt; this.pals = old.pals; this.goal = this.chooseFriend(); this.stand(); this.ask(old.ex); return;
     }
     this.st = Ahead.take(); this.n = 0; this.lamps = []; this.teaAt = Math.random() < .4 ? 2 + Math.floor(Math.random() * 5) : 99; const w = this.st.o.id;
-    this.pals = friends(w).filter(p => Store.d.f[p.id]).sort(() => Math.random() - .5).slice(0, 2).map(p => ({ p, hop: -9 })); this.stand(); try { Sums.start(Store.d.m, this.lvl); } catch (e) { console.error(e); } this.ask();
+    this.goal = this.chooseFriend(); this.pals = friends(w).filter(p => Store.d.f[p.id]).sort(() => Math.random() - .5).slice(0, 2).map(p => ({ p, hop: -9 })); this.stand(); try { Sums.start(Store.d.m, this.lvl); } catch (e) { console.error(e); } this.ask();
   },
   leave() {
     Help.close(); this.drag = null; const n = this.n + (this.phase === 'right' ? 1 : 0); if (this.phase === 'end' || n >= 8 && this.phase === 'right') this.wake();                                          // all lanterns burn: the friend is hers even if she goes away now
@@ -62,7 +62,7 @@ const Play = {
   deal() { const s = this.tone, a = this.own ? [...'1234567890'] : this.ex.opts; this.dealT = T; this.o = a.map((v, i) => ({ v: String(v), i, tone: (i + s) % 5, off: 0, wob: -9, dx: 0, dy: 0 })); },
   layout() {
     const m = EDGE, r = clamp(Math.min(W, H) * .052, 20, 29), up = W / H < .85, low = H < 460, e = this.ex, L = this.L = { r, up, low }; this.bigDigit = null; if (!e) return; const n = this.o.length, own = this.own, rows = own && up ? 2 : 1, k = n / rows, gap = own ? clamp(W * .012, 5, 14) : clamp(W * .022, 7, 34), z = L.z = Math.min(own ? H * (up ? .12 : low ? .2 : .15) : low ? H * .22 : H * .185, (W - 2 * m - (k - 1) * gap) / k / 1.02); L.oy = H - (low ? 8 : Math.max(10, H * .022)) - z * .64; L.top = L.oy - (rows - 1) * z * 1.32;
-    this.o.forEach((o, i) => { const c = i % k; o.cx = o.x = W / 2 + (c - (k - 1) / 2) * (z * 1.02 + gap); o.cz = z; o.y = i < k && rows > 1 ? L.top : L.oy; });
+    this.o.forEach((o, i) => { const c = i % k; o.cx = o.x = W / 2 + (c - (k - 1) / 2) * (z * 1.02 + gap); o.cz = z; o.cy = o.y = i < k && rows > 1 ? L.top : L.oy; });
     /* the example always stands in the middle; both sides keep the same room */
     const moon = this.st.moon, side = up ? m : Math.max(m + 2 * r + 14, moon ? W - moon.x + moon.r + 22 : 0); L.hz = up ? Math.min(W * .36, H * (own ? .16 : .19)) : low ? H * .36 : H * .27; const cap = up ? H * .13 : low ? H * .23 : H * .17, room = up ? W - 2 * m : W - 2 * side - L.hz * .86 - 16, vals = this.o.length && e.kind !== 'cmp' ? (own ? [e.opts[e.good[0]]] : e.opts).map(String) : [], hw = clamp(Math.max(0, ...vals.map(v => wide(v, 1))) + .06, 1, 1.3);
     const set = fs => { let x = 0; const a = e.show.map((s, i) => { const hole = s === '?', w = hole ? fs * hw : wide(s, fs), q = { s, hole, i, w, x: x + w / 2 }; x += w + fs * .27; return q; }); return [a, x - fs * .27]; }; let fs = cap, [tk, w] = set(100); fs = Math.min(cap, room / w * 100); [tk, w] = set(fs); L.fs = fs; L.w = w; L.hw = hw;
@@ -70,7 +70,7 @@ const Play = {
     L.br = clamp(L.hz * .16, 16, 25); L.bx = L.hx + L.hz * (up ? .5 : .34); L.by = L.hy + L.hz * .36;
     this.digits = []; for (const q of tk) if (!q.hole) { let x = q.x - wide(q.s, fs) / 2; for (const ch of q.s) { const cw = wide(ch, fs); if (/\d/.test(ch)) this.digits.push({ d: ch, x: x + cw / 2, w: cw, q }); x += cw; } }
     const top = Math.max(L.ty + fs * .66, L.hy + (up ? 0 : L.hz * .5)) + 6, bot = L.top - z * .74, hw1 = Math.min(W - 2 * m, 800), hh = Math.min(bot - top, up ? 430 : 380); L.help = { x: (W - hw1) / 2, y: top + (bot - top - hh) / 2, w: hw1, h: hh };
-    if (low) { const t = Math.max(L.ty + fs * .62, L.hy + L.hz * .47), x = W * .46, zz = Math.min(H * .27, (W - x - m - (k - 1) * 8) / k / 1.02); L.help = { x: m, y: t, w: x - m - 12, h: H - t - 8 }; const cols = own ? 5 : k, hz = own ? Math.min((W - x - m - 32) / 5 / 1.02, (H - t - 14) / 2.64) : zz, wd = cols * hz * 1.02 + (cols - 1) * 8; this.o.forEach((o, i) => { o.hx = (x + W - m - wd) / 2 + hz * .51 + i % cols * (hz * 1.02 + 8); o.hy = H - 8 - hz * .64 - (own && i < 5 ? hz * 1.32 : 0); o.hz = hz; }); }
+    if (low && !up) { const t = Math.max(L.ty + fs * .62, L.hy + L.hz * .47), x = W * .46, zz = Math.min(H * .27, (W - x - m - (k - 1) * 8) / k / 1.02); L.help = { x: m, y: t, w: x - m - 12, h: H - t - 8 }; const cols = own ? 5 : k, hz = own ? Math.min((W - x - m - 32) / 5 / 1.02, (H - t - 14) / 2.64) : zz, wd = cols * hz * 1.02 + (cols - 1) * 8; this.o.forEach((o, i) => { o.hx = (x + W - m - wd) / 2 + hz * .51 + i % cols * (hz * 1.02 + 8); o.hy = H - 8 - hz * .64 - (own && i < 5 ? hz * 1.32 : 0); o.hz = hz; o.cx = o.hx; o.cy = o.hy; o.cz = hz; }); }
     this.btns = [{ id: 'x', x: m + r, y: m + r, r: r + 8, tap: () => { if (this.phase === 'friend' && T - this.F.t < 1.1) return; Snd.page(); go(Home); } }]; if (this.phase === 'friend') this.last();
   },
   draw(c, dt) {
@@ -83,6 +83,8 @@ const Play = {
       const w = T - (l.sw || -9), p = st.place(i); c.save(); if (w < 1.6) { c.translate(p.x, p.y - 40 * p.s); c.rotate(Math.sin(w * 9) * .42 * (1 - w / 1.6)); c.translate(-p.x, 40 * p.s - p.y); } hung(c, st, i, fr > .5 ? '' : l.v, l.tone); c.restore();
     });
     if (this.phase !== 'ask' && this.n >= 8 && st.all < 1 && T > this.endT) { const v = clamp((T - this.endT) / 1.4); if (v >= 1 || v - st.all > .04) { st.all = v; st.dirty = 1; } } Air.draw(c, dt); this.kettle(c, dt);
+    this.trail = null;
+    if (!Help.h && !this.bigDigit && !this.drag && this.goal && (this.phase === 'ask' || this.phase === 'right')) this.drawTrail(c);
     if (this.phase !== 'friend') { Help.draw(c, L.help, dt); this.sum(c); this.answers(c, dt); }
     for (const f of this.fly) { if (T < f.t) continue; const q = clamp((T - f.t) / f.d), p = st.place(f.i), s = ease(q), x = lerp(f.x, p.x, s), y = lerp(f.y, p.y, s) - Math.sin(q * Math.PI) * H * .13, z = lerp(f.z, 62 * p.s, s) * (1 + .12 * Math.sin(Math.min(1, q * 4) * Math.PI)); shine(c, x, y, z * 1.4, .8); face(c, f.v, x, y, z, f.tone, 1, Math.sin(q * 9) * .1); if (!f.ghost && Math.random() < 30 * dt) Fx.add({ x, y: y + z * .5, vy: 40, vx: (Math.random() - .5) * 30, s: .5, d: .8, b: bit('dot', '#ffdf7a') }); if (q >= 1) { f.done = 1; if (!f.ghost) { this.lamps[f.i] = { v: f.v, tone: f.tone, on: T }; Snd.land(f.i); Fx.burst(x, y, 12, { v: .7 }); } } } this.fly = this.fly.filter(f => !f.done);
     if (this.phase === 'right' && T > this.go) { this.n++; if (this.n < 8) this.ask(); else { this.phase = 'end'; this.endT = T + .45; this.won = 0; Help.close(); } }
@@ -90,6 +92,37 @@ const Play = {
     if (this.phase === 'friend') { this.showFriend(c); if (T - this.F.t > 1.2) { Ahead.start(); Ahead.step(); } if (this.out && T - this.out > .62 && scr === this) return go(Play); }
     if (this.phase === 'ask' && !Help.h && T - this.touched > 25 && !this.idled) { this.idled = 1; this.help(1); this.touched = T; } else if (this.phase === 'ask' && Help.rest() > 14 && Help.step < 2 && T - this.touched > 22) this.help(2); if (this.phase !== 'ask' || T - this.touched < 3) this.idled = 0;
     disc(c, EDGE + L.r, EDGE + L.r, L.r, 'x', { id: 'x', dark: 1 });
+  },
+  // Miniature lanterns match the eight posts. Touching the strip previews the journey.
+  drawTrail(c) {
+    const L = this.L, size = clamp(Math.min(H * .045, W * .084), 22, 40);
+    const dock = L.low && !L.up;
+    const x = dock ? W*.23 : L.up ? W/2 : L.x0 + L.w/2, y = dock ? L.oy : L.ty + L.fs * (L.up ? .68 : .59) + size * .61 + (L.up ? 4 : 1);
+    // Leave the poles themselves free for swinging a lit lantern.
+    if (!L.up && this.st.posts.some((_, i) => { const p=this.st.place(i); return Math.abs(p.x-x)<3.5*size + p.s*34 && Math.abs(p.y-y)<size*.55+p.s*38; })) return;
+    if ((!dock && y + size * .6 > L.top - L.z * .74) || (this.tea && this.tea.x && Math.abs(y-this.tea.y1)<size*1.6 && Math.abs(this.tea.x-x)<size*4.6)) return;
+    const age = T - this.peekT, wave = age < 1.8, n = this.lamps.filter(o => o && o.on).length;
+    this.trail = { x, y, size };
+    c.save(); c.translate(x,y);
+    panel(c,-3.48*size,-.53*size,6.96*size,1.06*size,.53*size,'rgba(26,16,77,.73)');
+    for (let i=0;i<8;i++) {
+      const xx = (i*.63-3)*size, lit = i<n, high = wave && Math.abs(age-i*.12) < .17;
+      c.save(); c.translate(xx,high ? -size*.14 : 0);
+      if (lit || high) {
+        shine(c,0,0,size*.63,.6);
+        put(c, paper(lit ? this.lamps[i].tone : 0, 1, 32), 0,0,size*(high ? .59 : .47)/32);
+      } else {
+        c.scale(size*.0044,size*.0044); lanternPath(c); c.strokeStyle='#d5cbff'; c.lineWidth=10; c.stroke();
+      }
+      c.restore();
+    }
+    c.scale(size/100,size/100);
+    c.beginPath(); c.moveTo(194,0); c.lineTo(227,0); c.moveTo(213,-14); c.lineTo(227,0); c.lineTo(213,14);
+    c.strokeStyle='#ffdf89'; c.lineCap='round'; c.lineJoin='round'; c.lineWidth=9; c.stroke();
+    const jump = wave ? Math.sin(Math.PI*clamp((age-1)*1.4)) : 0;
+    panel(c,238,-50-jump*12,100,100,50,'#fff1bd');
+    put(c,pic(this.goal.id,52,Store.d.f[this.goal.id] ? 'full' : 'shade'),288,-jump*12,1.85+jump*.28);
+    c.restore();
   },
   help(step) { if (!this.miss) this.aided = 1; if (this.ex.kind === 'pair' && this.sel < 0) this.tip = this.ex.good[0]; Help.open(this.aid(), step || (this.miss > 1 ? 2 : 1)); Snd.lift(); },
   /* the example itself */
@@ -99,7 +132,21 @@ const Play = {
     /* a mistake: he comes a little closer, tilts his head, nods, and they look at the lights together */
     const mt = T - this.missT, kind = this.phase === 'ask' && mt < 2.2 ? ease(mt * 4) * (1 - ease((mt - 1.7) * 2)) : 0, nod = mt > .6 && mt < 1.7 ? Math.sin((mt - .6) / 1.1 * TAU * 2) : 0, B = Help.box, sees = Help.h && B && Help.rest() < 0; if (kind) { hx += kind * L.hz * .05; hy += kind * L.hz * (.03 + .03 * nod); }
     const idle = idleT > 8 ? Math.sin(idleT * 7) * .1 * (idleT % 5 < 1 ? 1 : 0) : 0, d = this.drag; Hero.draw(c, hx, hy, L.hz, { look: this.phase !== 'ask' ? null : sees ? [B[0] + B[2] / 2, B[1] + B[3] / 2] : lastTouch() || [W / 2, L.oy], rot: idle + kind * .13 });
-    if (this.phase === 'ask' || this.phase === 'right') { const r = L.br, call = idleT > 12 ? .5 + .5 * Math.sin(T * 5) : 0, k = (1 + .22 * call) * (pressed === 'help' ? .9 : 1); if (call) shine(c, L.bx, L.by, r * 2.6, .8 * call); put(c, made(`q|${Math.round(r)}|${Help.h ? 1 : 0}`, r * 2.3, r * 2.4, g => { g.translate(r * 1.15, r * 1.12); g.fillStyle = 'rgba(20,12,66,.5)'; g.beginPath(); g.arc(0, r * .1, r, 0, TAU); g.fill(); g.fillStyle = Help.h ? '#ffd75e' : '#fff6da'; g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill(); }), L.bx, L.by, k); say(c, '?', L.bx, L.by, r * 1.35, 'ink', k); }
+    if (this.phase === 'ask' || this.phase === 'right') { const r = L.br, call = idleT > 7 ? .5 + .5 * Math.sin(T * 5) : 0, k = (1 + .22 * call) * (pressed === 'help' ? .9 : 1); if (call) shine(c, L.bx, L.by, r * 2.6, .8 * call); put(c, made(`q|${Math.round(r)}|${Help.h ? 1 : 0}`, r * 2.3, r * 2.4, g => { g.translate(r * 1.15, r * 1.12); g.fillStyle = 'rgba(20,12,66,.5)'; g.beginPath(); g.arc(0, r * .1, r, 0, TAU); g.fill(); g.fillStyle = Help.h ? '#ffd75e' : '#fff6da'; g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill(); }), L.bx, L.by, k); c.save(); c.translate(L.bx,L.by); c.scale(k*r/22,k*r/22);
+      // The lamp offers help, while the large question mark is the missing number.
+      c.strokeStyle=INK; c.lineWidth=2.3; c.lineJoin=c.lineCap='round';
+      c.beginPath();
+      if (Help.h) {
+        c.moveTo(-7,-7); c.lineTo(7,7); c.moveTo(7,-7); c.lineTo(-7,7); c.lineWidth=3.4; c.stroke();
+      } else {
+        c.moveTo(-4,6); c.bezierCurveTo(-4,2,-8,2,-8,-4); c.arc(0,-4,8,Math.PI,2*Math.PI);
+        c.bezierCurveTo(8,2,4,2,4,6); c.closePath(); c.fillStyle='#ffcd3e'; c.fill(); c.stroke();
+        c.beginPath(); c.moveTo(-3,10); c.lineTo(3,10); c.moveTo(-1,13); c.lineTo(1,13); c.stroke();
+        c.beginPath(); c.moveTo(-4,-4); c.lineTo(-2,-7); c.strokeStyle='white'; c.stroke();
+        c.beginPath(); for(const i of [-1,1]) { c.moveTo(i*11,-10); c.lineTo(i*13,-12); c.moveTo(i*12,-2); c.lineTo(i*15,-2); }
+        c.strokeStyle='#ce6d14'; c.stroke();
+      }
+      c.restore(); }
     if (a <= 0) return; c.save(); c.globalAlpha = a; let hole = 0;
     for (const q of this.tk) {
       if (!q.hole) { const far = this.phase === 'ask' && Help.h && Help.list.length > 1 && Help.i === 0 && q.i > 2 ? Help.a * .62 : 0; c.globalAlpha = a * (1 - far); if (this.bigDigit && this.bigDigit.q === q) this.digit(c, q); else say(c, q.s, q.x, L.ty + dy, fs, 'big'); c.globalAlpha = a; continue; }
@@ -121,7 +168,7 @@ const Play = {
   tells() { return this.phase === 'ask' && !this.own && (this.miss > 1 && (Help.h ? Help.over(2) : T - this.missT > 9) || this.miss > 0 && this.o.filter(o => !o.off).length <= this.ex.good.length); },
   answers(c, dt) {
     const L = this.L, e = this.ex, vis = this.phase === 'ask' ? 1 : 0, still = Help.h ? Math.min(Help.rest() - 1.2, T - this.touched) : T - this.touched - 10, wait = still > 0 && still < 1.2, tells = this.tells(), later = [], one = o => {
-      const a = vis ? back((T - Math.max(this.t0, this.dealT) - .15 - o.i * (this.own ? .03 : .06)) * 3.2) : 1 - ease((T - this.fillT) * 4), sel = this.sel === o.i; if (a <= 0 || o.gone) return; const mv = L.low ? ease(Help.a) : 0, z = o.cz = lerp(L.z, o.hz || L.z, mv), w = T - o.wob < .5 ? Math.sin((T - o.wob) * 38) * (1 - (T - o.wob) * 2) * .16 : 0, held = this.drag && this.drag.o === o;
+      const a = vis ? back((T - Math.max(this.t0, this.dealT) - .15 - o.i * (this.own ? .03 : .06)) * 3.2) : 1 - ease((T - this.fillT) * 4), sel = this.sel === o.i; if (a <= 0 || o.gone) return; const mv = L.low && !L.up ? 1 : 0, z = o.cz = lerp(L.z, o.hz || L.z, mv), w = T - o.wob < .5 ? Math.sin((T - o.wob) * 38) * (1 - (T - o.wob) * 2) * .16 : 0, held = this.drag && this.drag.o === o;
       if (!held) { const s = Math.pow(.0005, dt); o.dx *= s; o.dy *= s; } const X = (o.cx = lerp(o.x, o.hx || o.x, mv)) + o.dx; let y = (o.cy = (mv ? lerp(o.y, o.hy || o.y, mv) : o.y)) + Math.sin(T * 1.6) * z * .01 + o.off * z * .05 - (sel ? z * .2 : 0) + o.dy; if (wait && !o.off) { const h = still - o.i * (this.own ? .06 : .13); if (h > 0 && h < .5) y -= Math.sin(h * TAU) * z * .12; }
       const k = a * (pressed === 'o' + o.i && !held ? .93 : 1) * (o.off ? .9 : 1) * (held ? 1.06 : 1), tell = tells && e.good.includes(o.i) || this.tip === o.i && Help.h && this.sel < 0; c.save(); c.globalAlpha = o.off ? .5 : 1; if (!o.off) shine(c, X, y, z * (tell ? 1.25 : .95), tell ? .6 + .3 * Math.sin(T * 5) : sel || held ? .8 : .3); face(c, o.v, X, y, z * k, o.tone, sel || held ? 1 : tell ? .5 : 0, w + (held ? clamp(o.dx / 900, -.2, .2) : 0)); if (o.off) { c.globalAlpha = .45; put(c, made(`dim|${Math.round(z)}`, z * 1.14, z * 1.3, g => { g.translate(z * .57, z * .65); g.scale(z / 100, z / 100); lanternPath(g); g.fillStyle = '#3a3178'; g.fill(); }), X, y, k, w); } c.restore();
     };
@@ -140,12 +187,16 @@ const Play = {
       if (drop || Math.abs(p.x - o.cx) < o.cz * .8 && Math.abs(p.y - o.cy) < o.cz) this.choose(o); return;
     }
     if (p.h) { if (Math.hypot(p.x - L.bx, p.y - L.by) < 60) { if (Help.h) Help.close(); else this.help(); } return; } if (p.far) return;
-    if (this.phase === 'friend') { const f = this.F; if (Math.hypot(p.x - W / 2, p.y - f.y) < f.z * .45) { f.hop = T; Snd.giggle(.85); Fx.burst(p.x, p.y, 8, { k: 'heart', col: '#ff9ac0' }); return; } if (!this.swing(p)) this.st.touch(p.x, p.y); return; }
+    if (this.phase === 'friend') { const f = this.F; if (Math.hypot(p.x - W / 2, p.y - f.y) < f.z * .48) { f.hop = T; Snd.giggle(.85); Fx.burst(p.x, p.y, 8, { k: 'heart', col: '#ff9ac0' }); return; } if (!this.swing(p)) this.st.touch(p.x, p.y); return; }
     const inP = Help.h && Help.box && p.x > Help.box[0] && p.x < Help.box[0] + Help.box[2] && p.y > Help.box[1] && p.y < Help.box[1] + Help.box[3]; if (inP) { Help.again(); Snd.tap(); return; }
     if (this.phase === 'ask' && Math.hypot(p.x - L.hx, p.y - L.hy) < L.hz * .52) { if (Help.h) Help.close(); else this.help(); Hero.tickT = T - .1; return; }
+    const tr = this.trail;
+    if (tr && this.phase === 'ask' && Math.abs(p.x-tr.x)<tr.size*3.55 && Math.abs(p.y-tr.y)<Math.max(20,tr.size*.56)) {
+      this.peekT=T; Snd.lift(); Fx.burst(tr.x+tr.size*2.88,tr.y,5,{k:'heart',col:'#ff9ac0'}); return;
+    }
     const t = this.tea; if (t && t.x && Math.hypot(p.x - t.x, p.y - t.y1) < 60) { if (!t.poured) { t.poured = T; Snd.magic(); found('chainyk'); } return; }
     if (this.phase === 'ask') {
-      const h = this.tk.find(q => q.hole && Math.abs(p.x - q.x) < q.w * .6 && Math.abs(p.y - L.ty) < L.fs * .7); if (h) { if (this.own && this.typed) { this.typed = ''; Snd.tap(); } else if (this.sel >= 0 && h === this.tk.find(q => q.hole)) { this.sel = -1; Snd.tap(); } else { this.o.forEach(o => { if (!o.off) o.wob = T + o.i * .03; }); Snd.lift(); } return; }
+      const h = this.tk.find(q => q.hole && Math.abs(p.x - q.x) < q.w * .6 && Math.abs(p.y - L.ty) < L.fs * .7); if (h) { if (this.own && this.typed) { this.typed = ''; Snd.tap(); } else if (this.sel >= 0 && h === this.tk.find(q => q.hole)) { this.sel = -1; Snd.tap(); } else if (!Help.h) this.help(); else { Help.again(); Snd.tap(); } return; }
       const g = this.digits.find(d => Math.abs(p.x - d.x) < d.w / 2 + 2 && Math.abs(p.y - L.ty) < L.fs * .6); if (g && PICS['dg_' + g.d]) { if (!this.bigDigit) { this.bigDigit = { d: g, q: g.q, t: T }; Snd.magic(); Fx.burst(g.x, L.ty, 8, { v: .8 }); found('dg_' + g.d); } return; }
     }
     for (const q of this.pals) { const l = q.z && this.lamps[q.at]; if (l && l.on && Math.hypot(p.x - q.x, p.y - q.y + q.z * .44) < q.z * .45) { q.hop = T; Snd.giggle(1.2); return; } }
@@ -180,23 +231,34 @@ const Play = {
   no(o) { o.off = 1; o.wob = T; this.miss++; this.missT = T; this.mark(false); Snd.bad(); Fx.smoke(o.cx + o.dx, o.cy + o.dy - this.L.z * .5); Help.open(this.aid(), Math.min(2, this.miss)); },
   kettle(c, dt) { const t = this.tea; if (!t || T < t.t) return; const q = (T - t.t) / 15, z = clamp(H * .16, 62, 120); if (q > 1) { this.tea = null; return; } const pour = t.poured && T - t.poured < 2.2, x = t.x = -z + (W + 2 * z) * q, y = t.y1 = t.y + Math.sin(T * 1.6) * 12; put(c, pic('x_tea', z, 'full'), x, y, 1, pour ? .5 : Math.sin(T * 2) * .08); if (pour && Math.random() < 42 * dt) Fx.add({ x: x + z * .42, y: y + z * .12, vx: 40 + Math.random() * 50, vy: 0, g: 260, vr: 4, s: .7, d: 1.6, b: bit(pick(['star', 'heart']), pick(COLS)) }); },
   /* the end of the round */
+  // Use the landscape seed so the silhouette survives pausing or reloading.
+  chooseFriend() {
+    const here = friends(this.st.o.id), all = here.length ? here : friends(), F = Store.d.f;
+    const visits = Math.min(...all.map(p => F[p.id] | 0));
+    const few = all.filter(p => (F[p.id] | 0) === visits);
+    return few[Math.floor(seeded(this.st.seed + 131)() * few.length)];
+  },
   wake() {
-    const w = this.st.o.id, all = friends(w), F = Store.d.f, nw = all.filter(p => !F[p.id]), few = (all.length ? all : friends()).slice().sort((a, b) => (F[a.id] | 0) - (F[b.id] | 0)), any = friends().filter(p => !F[p.id]), p = nw.length ? pick(nw) : few[0] || any[0] || null, isNew = p && !F[p.id]; if (p) F[p.id] = (F[p.id] | 0) + 1; Store.d.n++; this.next = null;
+    const F = Store.d.f, p = this.goal || this.chooseFriend(), isNew = p && !F[p.id]; if (p) F[p.id] = (F[p.id] | 0) + 1; Store.d.n++; this.next = null;
     try { if (Sums.done(Store.d.m, this.lvl)) { const a = Sums.after(this.lvl); if (a && a !== this.lvl) this.next = Sums.LEVELS.find(l => l.id === (a.id || a)); } } catch (e) { console.error(e); } if (this.next) Store.d.lvl = this.next.id; Store.save(); this.phase = 'friend'; this.keep(null); this.out = 0; this.F = { p, isNew, t: T, hop: -9 }; Snd.friend(); this.last();
   },
   last() {
     const L = this.L, F = this.F, r = F.r = clamp(Math.min(W, H) * .085, 30, 48), low = L.low, by = low ? H - 10 - r : H - Math.max(14, H * .035) - r; F.np = clamp(Math.min(W * .1, H * .075), 26, 54);
     if (low) { F.z = H * .5; F.y = H * .46; F.ty = 26; const nw = wide((F.p || {}).name || '', F.np), more = this.next ? r * 2 + 20 : 0, all = nw + 24 + 2 * r + more, x = (W - all) / 2; F.nx = x + nw / 2; F.ny = by; F.b = [{ x: x + nw + 24 + r, y: by }]; if (this.next) F.b.push({ x: x + nw + 24 + 3 * r + 20, y: by }); }
     else { F.z = Math.min(W * .78, H * .5); F.y = (by - r * 1.2 - F.np * 1.6) * .54 + L.r * .6; F.ty = Math.max(EDGE + L.r, F.y - F.z * .5 - F.np * .55); F.nx = W / 2; F.ny = by - r - F.np * .95; F.b = [{ x: this.next ? W / 2 - r * 1.7 : W / 2, y: by }]; if (this.next) F.b.push({ x: W / 2 + r * 1.7, y: by }); }
-    const early = () => T - F.t < 1.1; this.btns = this.btns.filter(b => b.id === 'x'); this.btns.push({ id: 'next', x: F.b[0].x, y: by, r: r + 8, tap: () => { if (early()) return; if (this.out || !F.isNew) return go(Play); Snd.tap(); this.out = T; } }); if (this.next) this.btns.push({ id: 'lvl', x: F.b[1].x, y: by, r: r + 8, tap: () => { if (early()) return; Snd.good(3); this.lvl = this.next.id; go(Play); } });
+    const early = () => T - F.t < 1.1; this.btns = this.btns.filter(b => b.id === 'x'); this.btns.push({id:'album',x:W-EDGE-30,y:EDGE+30,r:34,tap:()=>{
+      if (this.out) return;
+      Snd.page(); Book.tab=0; go(Book);
+    }});
+    this.btns.push({ id: 'next', x: F.b[0].x, y: by, r: r + 8, tap: () => { if (early()) return; if (this.out || !F.isNew) return go(Play); Snd.tap(); this.out = T; } }); if (this.next) this.btns.push({ id: 'lvl', x: F.b[1].x, y: by, r: r + 8, tap: () => { if (early()) return; Snd.good(3); this.lvl = this.next.id; go(Play); } });
   },
   showFriend(c) {
     const F = this.F, t = T - F.t, a = back(t * 1.7), L = this.L, foot = F.y + F.z * .44, veil = ease(t * 3) * (.5 - .16 * ease((t - 3) / 2)); c.save(); c.globalAlpha = veil; c.fillStyle = '#1b1150'; c.fillRect(0, 0, W, H); c.globalAlpha = ease(t * 2) * .4 * (this.out ? 1 - ease((T - this.out) * 3) : 1); c.translate(W / 2, F.y); c.rotate(T * .12); const g = c.createRadialGradient(0, 0, F.z * .3, 0, 0, F.z * .95); g.addColorStop(0, '#fff0b8'); g.addColorStop(1, 'rgba(255,240,184,0)'); c.fillStyle = g; for (let i = 0; i < 12; i++) { const q = i / 12 * TAU; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, F.z * .95, q, q + .2); c.fill(); } c.restore(); shine(c, W / 2, F.y, F.z * .85, .55 * ease(t * 2)); if (F.isNew && t < 1.6 && Math.random() < 18 * DT) Fx.burst(W / 2 + (Math.random() - .5) * F.z * 1.2, F.y + (Math.random() - .5) * F.z, 6);
     /* a soft cloud of light to stand on */
     put(c, made('cloud|' + Math.round(F.z), F.z * 1.7, F.z * .3, g => { const w = F.z * 1.7, h = F.z * .3; g.translate(w / 2, h * .5); for (const [x, y, rx, ry, al] of [[0, 0, .5, .46, .5], [-.2, .06, .24, .3, .45], [.2, .06, .24, .3, .45], [0, -.05, .3, .26, .7]]) { g.save(); g.translate(x * w, y * h); g.scale(rx * w, ry * h); const q = g.createRadialGradient(0, 0, 0, 0, 0, 1); q.addColorStop(0, `rgba(255,244,214,${al})`); q.addColorStop(.6, `rgba(255,232,190,${al * .5})`); q.addColorStop(1, 'rgba(255,226,180,0)'); g.fillStyle = q; g.beginPath(); g.arc(0, 0, 1, 0, TAU); g.fill(); g.restore(); } }), W / 2, foot, clamp(a));
     const o = this.out ? ease((T - this.out) / .55) : 0, bx = W - EDGE - 30, by = EDGE + 30;
-    if (F.p) { const j = Math.max(0, 1 - (T - F.hop) * 1.7), z = F.z, X = lerp(W / 2, bx, o), y = lerp(F.y - Math.abs(Math.sin(j * 9)) * j * F.z * .12, by, o) - Math.sin(o * Math.PI) * H * .06, sz = a * lerp(1, 44 / z, o), rot = Math.sin(T * 1.3) * .02 + o * .6; if (this.out) { c.save(); c.globalAlpha = ease(o * 4); bookIcon(c, bx, by, 28 * (o > .9 ? 1.12 : 1), Object.keys(Store.d.f).filter(k => PICS[k]).length - (o < .95 ? 1 : 0)); c.restore(); } if (o < .97) { put(c, pic(F.p.id, z), X, y, sz, rot); c.save(); c.translate(X, y); c.rotate(rot); c.scale(sz * z / 1000, sz * z / 1000); c.translate(-500, -500); if (a > .1) drawEyes(c, F.p, { blink: T % 3.7 < .15 || j > .4 ? 1 : 0, x: Math.sin(T * .7) * .5 }); c.restore(); } if (!this.out) say(c, F.p.name, F.nx, F.ny, F.np, 'big', a); }
+    if (F.p) { const j = Math.max(0, 1 - (T - F.hop) * 1.7), z = F.z, X = lerp(W / 2, bx, o), y = lerp(F.y - Math.abs(Math.sin(j * 9)) * j * F.z * .12, by, o) - Math.sin(o * Math.PI) * H * .06, sz = a * lerp(1, 44 / z, o), rot = Math.sin(T * 1.3) * .02 + o * .6; bookIcon(c, bx, by, pressed === 'album' ? 25 : 28, Object.keys(Store.d.f).filter(k=>PICS[k]).length); if (o < .97) { put(c, pic(F.p.id, z), X, y, sz, rot); c.save(); c.translate(X, y); c.rotate(rot); c.scale(sz * z / 1000, sz * z / 1000); c.translate(-500, -500); if (a > .1) drawEyes(c, F.p, { blink: T % 3.7 < .15 || j > .4 ? 1 : 0, x: Math.sin(T * .7) * .5 }); c.restore(); } if (!this.out) say(c, F.p.name, F.nx, F.ny, F.np, 'big', a); }
     const hz = F.z * (L.up ? .34 : .42), hx = Math.max(EDGE + hz * .4, W / 2 - .64 * F.z); Hero.draw(c, hx, foot + F.z * .03 - hz * .42, hz, { look: [W / 2, F.y] });                         // in front, so that no tail or wing hides him
-    if (F.isNew && !this.out) say(c, 'новий друг!', W / 2, F.ty, F.np * (L.low ? .8 : .72), 'gold', back((t - .3) * 2) * (1 + .03 * Math.sin(T * 5))); const k = back((t - .8) * 2.6); if (k > 0) { const b = F.b[0]; shine(c, b.x, b.y, F.r * 1.7, .3 + .15 * Math.sin(T * 4)); c.save(); c.translate(b.x, b.y); c.scale(k, k); disc(c, 0, 0, F.r, 'next', { id: 'next' }); c.restore(); if (this.next) { const q = F.b[1], z = F.r * 1.75, i = Sums.LEVELS.indexOf(this.next); shine(c, q.x, q.y, z, .5); face(c, SIGN[this.next.id] || '', q.x, q.y, z * k, i, .6); } }
+    if (F.isNew && !this.out) say(c, 'новий друг!', W / 2, F.ty, Math.min(F.np * (L.low ? .8 : .72), (W-152)*100/wide('новий друг!',100)), 'gold', back((t - .3) * 2) * (1 + .03 * Math.sin(T * 5))); const k = back((t - .8) * 2.6); if (k > 0) { const b = F.b[0]; shine(c, b.x, b.y, F.r * 1.7, .3 + .15 * Math.sin(T * 4)); c.save(); c.translate(b.x, b.y); c.scale(k, k); disc(c, 0, 0, F.r, 'next', { id: 'next' }); c.restore(); if (this.next) { const q = F.b[1], z = F.r * 1.75, i = Sums.LEVELS.indexOf(this.next); shine(c, q.x, q.y, z, .5); face(c, SIGN[this.next.id] || '', q.x, q.y, z * k, i, .6); } }
   },
 };

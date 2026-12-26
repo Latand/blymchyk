@@ -1,22 +1,22 @@
-/* The book: friends, and secrets as question marks until they are found. What she has found stands first. */
+/* The book: friends, and little clues to the secrets until they are found. What she has found stands first. */
 const ORDER = ['lis', 'more', 'zyma', 'hmary', 'pechera', 'dahy'];
 /* names of the little scenes: two in every landscape */
 const SCENES = { lis1: 'сова в дуплі', lis2: 'мишка вдома', more1: 'перлина', more2: 'восьминіжка', zyma1: 'сердечка', zyma2: 'зайчик у снігу', hmary1: 'хмаринка', hmary2: 'зірка у відрі', pechera1: 'кристали', pechera2: 'вагонетка', dahy1: 'сова у вікні', dahy2: 'сажотрус' };
 const HUES = { lis: '96,170,140', more: '80,160,215', zyma: '150,170,235', hmary: '225,150,205', pechera: '165,115,225', dahy: '225,160,110' };
 const Book = {
   btns: [], tab: 0, y: 0, v: 0, big: null,
-  enter() { this.y = this.v = 0; this.big = null; this.t0 = T; this.layout(); }, resize() { this.layout(); this.y = clamp(this.y, 0, this.max); }, leave() {},
+  enter() { this.y = this.v = 0; this.big = this.held = null; this.t0 = T; this.layout(); }, resize() { this.layout(); this.y = clamp(this.y, 0, this.max); }, leave() {},
   layout() {
     const m = 14, r = clamp(Math.min(W, H) * .058, 21, 30), L = this.L = { r, m }, cols = L.cols = H < 460 || W >= 900 ? 6 : W >= 560 ? 4 : 3, g = L.g = clamp(W * .016, 9, 18), wd = Math.min(W - 2 * m, 1060); L.head = m * 2 + r * 2; L.top = L.head + g; L.cw = (wd - g * (cols - 1)) / cols; L.lab = clamp(L.cw * .125, 13, 21); L.ch = L.cw + L.lab * 1.7; L.x0 = (W - wd) / 2;
     const F = Object.keys(Store.d.f), S = Object.keys(Store.d.s), dg = Array.from({ length: 10 }, (_, i) => 'dg_' + i).filter(i => PICS[i]).map(i => ({ id: i, name: PICS[i].name, pic: i })), sec = ORDER.filter(i => WORLDS[i]).flatMap(w => [1, 2].map(n => ({ id: w + n, name: SCENES[w + n], w }))), late = a => (x, y) => a.indexOf(y.id) - a.indexOf(x.id);
     this.sets = [friends().sort((a, b) => ORDER.indexOf(a.world) - ORDER.indexOf(b.world)).map(p => ({ id: p.id, name: p.name, pic: p.id, w: p.world, on: !!Store.d.f[p.id] })).sort(late(F)), [...SECRETS.map(([id, name]) => ({ id, name })), ...dg, ...sec].map(o => ({ ...o, sec: 1, on: !!Store.d.s[o.id] })).sort(late(S))];
     for (const A of this.sets) { let y = 0; A.forEach((o, i) => { const c = i % cols; o.x = L.x0 + c * (L.cw + g); o.y0 = y; o.h = L.ch; if (c === cols - 1 || i === A.length - 1) y += L.ch + g; }); A.end = y; A.px = Math.min(L.lab, ...A.map(o => L.cw * .87 / wide(o.name, 1))); }
-    this.max = Math.max(0, L.top + this.sets[this.tab].end - g + m - H); L.tw = Math.min(168, (W - 2 * (m * 2 + 2 * r)) / 2 - 3); this.btns = [{ id: 'x', x: m + r, y: m + r, r: r + 8, tap: () => { Snd.page(); go(Home); } }];
+    this.max = Math.max(0, L.top + this.sets[this.tab].end - g + m - H); L.tw = Math.min(182, (W - 2 * m - 2 * r - 18) / 2); L.mid = Math.max(W / 2, m + 2 * r + L.tw + 15); this.btns = [{ id: 'x', x: m + r, y: m + r, r: r + 8, tap: () => { Snd.page(); go(Home); } }];
   },
   /* a little scene lives inside its landscape: that one is painted once, very small, to ask for it; one landscape in a frame at most */
-  scene(o) {
+  scene(o, clue = false) {
     const w = WORLDS[o.w]; if (!w) return null; if (!w._sc) { if (this.asked) return null; this.asked = 1; w._sc = {}; try { const c = newCanvas(2, 2).getContext('2d'); c.scale(.001, .001); const r = w.paint(c, 1460, 1000, seeded(7)), z = w.z; for (const s of r.secrets || []) if (s && s.id && s.act) w._sc[s.id] = { s, z }; } catch (e) { console.error(e); } }
-    const q = w._sc[o.id]; if (!q) return null; if (!q.k) this.measure(w, q); return q;
+    const q = w._sc[o.id]; if (!q) return null; if (!clue && !q.k) this.measure(w, q); return q;
   },
   /* how much room the scene needs, so that every one fills its circle equally */
   measure(w, q) {
@@ -25,7 +25,11 @@ const Book = {
   },
   /* a found secret in its circle, z wide; t: how far its scene has gone */
   icon(c, o, x, y, z, t = .45) {
-    if (!o.sec) return put(c, pic(o.pic, z, o.on ? 'full' : 'shade'), x, y); const R = z * .47; if (!o.on) return say(c, '?', x, y, z * .5, 'pale');
+    if (!o.sec) return put(c, pic(o.pic, z, o.on ? 'full' : 'shade'), x, y); const R = z * .47; if (!o.on) {
+      c.save(); c.beginPath(); c.arc(x, y, z * .46, 0, TAU); c.clip(); c.globalAlpha *= .62;
+      this.clue(c, o, x, y, z * .85); c.restore();
+      this.mystery(c, x + z * .31, y + z * .33, z * .33); return;
+    }
     const w = WORLDS[o.w]; c.save(); c.beginPath(); c.arc(x, y, R, 0, TAU); c.fillStyle = w ? mix(w.night || '#2b2a72', '#a9a0ff', .42) : '#5b51ae'; c.fill(); c.clip(); const p = z * .74;
     if (o.w) { const q = this.scene(o); if (q) { if (q.s.still) put(c, made(`st|${o.id}|${Math.round(z)}`, R * 2, R * 2, g => { g.translate(R, R); g.scale(R * q.k, R * q.k); g.translate(-q.x, -q.y); if (q.z !== undefined) w.z = q.z; g.lineJoin = g.lineCap = 'round'; q.s.still(g); }), x, y); c.translate(x, y); c.scale(R * q.k, R * q.k); c.translate(-q.x, -q.y); try { if (q.z !== undefined) w.z = q.z; q.s.act(c, t); } catch (e) { /* only a small picture */ } } }
     else if (o.pic) put(c, pic(o.pic, p, 'full'), x, y);
@@ -38,24 +42,197 @@ const Book = {
   },
   card(c, o, x, y) {
     const L = this.L, z = L.cw, q = z * .14; if (o.on) { panel(c, x, y, z, o.h, q, `rgba(${HUES[o.w] || '190,170,240'},.42)`); c.save(); c.strokeStyle = 'rgba(255,248,226,.5)'; c.lineWidth = 2; c.beginPath(); rrect(c, x + 1, y + 1, z - 2, o.h - 2, q - 1); c.stroke(); c.restore(); } else { panel(c, x, y, z, o.h, q, 'rgba(22,13,70,.4)'); panel(c, x, y, z, o.h, q, `rgba(${HUES[o.w] || '170,150,230'},.13)`); }
-    const p = z * (o.on || o.sec ? .9 : .84); if (o.pic && !o.sec) { const key = `p|${o.pic}|${Math.round(p)}|${o.on ? 'full' : 'shade'}`; if (!Cache.has(key) && ++this.fresh > 2) return; } this.icon(c, o, x + z / 2, y + (o.on ? z * .5 : o.h / 2), p); if (o.on) say(c, o.name, x + z / 2, y + z + L.lab * .6, this.sets[this.tab].px, 'pale');
+    const p = z * (o.on || o.sec ? .9 : .84); if (o.pic && !o.sec) { const key = `p|${o.pic}|${Math.round(p)}|${o.on ? 'full' : 'shade'}`; if (!Cache.has(key) && ++this.fresh > 2) return; } this.icon(c, o, x + z / 2, y + (o.on ? z * .5 : o.h / 2), p); if (!o.on && !o.sec) this.mystery(c,x+z*.82,y+o.h*.8,z*.25); if (o.on) say(c, o.name, x + z / 2, y + z + L.lab * .6, this.sets[this.tab].px, 'pale');
   },
   draw(c, dt) {
     const L = this.L, g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#2a2070'); g.addColorStop(1, '#5a3f9e'); c.fillStyle = g; c.fillRect(0, 0, W, H); if (!this.held) { this.y += this.v * dt; this.v *= Math.pow(.03, dt); if (this.y < 0) this.y += -this.y * Math.min(1, dt * 12); if (this.y > this.max) this.y += (this.max - this.y) * Math.min(1, dt * 12); }
     this.fresh = this.asked = 0; for (const o of this.sets[this.tab]) { o.y = L.top + o.y0 - this.y; if (o.y < H && o.y + o.h > 0) this.card(c, o, o.x, o.y); }
     const f = made(`head|${Math.round(L.head)}`, 8, L.head + 16, q => { const b = q.createLinearGradient(0, L.head, 0, L.head + 16); b.addColorStop(0, 'rgba(42,32,112,1)'); b.addColorStop(1, 'rgba(42,32,112,0)'); q.fillStyle = '#2a2070'; q.fillRect(0, 0, 12, L.head); q.fillStyle = b; q.fillRect(0, L.head, 12, 17); }); if (this.y > .5) { c.globalAlpha = clamp(this.y / 16); c.drawImage(f.c, 0, 0, W, f.h); c.globalAlpha = 1; }
-    ['друзі', 'секрети'].forEach((s, i) => { const on = this.tab === i, n = this.sets[i], w = L.tw, x = W / 2 + (i ? 3 : -3 - w), y = L.m, h = L.r * 2; panel(c, x, y, w, h, L.r, on ? '#fff4cf' : 'rgba(255,255,255,.14)'); const px = clamp(w * .15, 13, 21); say(c, `${s} ${n.filter(o => o.on).length}`, x + w / 2, y + h / 2, px, on ? 'ink' : 'pale'); }); disc(c, L.m + L.r, L.m + L.r, L.r, 'x', { id: 'x', dark: 1 });
-    if (this.big) { const b = this.big, o = b.o, t = back((T - b.t) * 2.6), zz = Math.min(W * .84, H * .7), px = clamp(H * .06, 24, 50), y = H * .44; c.fillStyle = 'rgba(20,12,66,.78)'; c.fillRect(0, 0, W, H); shine(c, W / 2, y, zz * .8, .5); const q = (T - b.t - .4) / 2.8, w = Math.min(px, W * .9 / wide(o.name, 1));
-      if (o.sec) { c.save(); c.translate(W / 2, y); c.scale(t, t); this.icon(c, o, 0, 0, zz * .92, q <= 0 ? 0 : q < 1 ? q : (T - b.t - 3.2) % 4.4 < 1.6 ? 0 : ((T - b.t - 4.8) % 4.4) / 2.8); c.restore(); } else put(c, pic(o.pic, zz, 'full'), W / 2, y + Math.sin(T * 2) * 4, t, Math.sin(T * 1.4) * .02);
-      say(c, o.name, W / 2, y + zz * .5 + px * .8, w, 'big', t); }
+    ['друзі', 'секрети'].forEach((title, i) => {
+      const on = this.tab === i, items = this.sets[i], w = L.tw, x = L.mid + (i ? 3 : -3 - w), y = L.m + L.r, r = L.r;
+      panel(c, x, L.m, w, 2 * r, r, on ? '#fff4cf' : 'rgba(255,255,255,.16)');
+      const txt = title + ' ' + items.filter(o => o.on).length, z = Math.min(r * 1.7, w * .33);
+      const px = Math.floor(Math.min(r * .8, (w - z - 14) / wide(txt, 1))), left = x + (w - z - 4 - wide(txt, px)) / 2;
+      if (i) this.mystery(c, left + z / 2, y, z);
+      else put(c, pic(PICS.f_kotyk ? 'f_kotyk' : (this.sets[0][0] || {}).pic, z, 'full'), left + z / 2, y);
+      say(c, txt, left + z + 4 + wide(txt, px) / 2, y, px, on ? 'ink' : 'pale');
+    });
+    if (this.big) this.detail(c, this.big);
+    disc(c, L.m + L.r, L.m + L.r, L.r, 'x', { id: 'x', dark: 1 });
   },
-  show(o) { this.big = { o, t: T }; if (o.id === 'zirka') { Fx.rain(40, 'star'); Snd.magic(); } else if (o.id === 'melodiia') { Fx.rain(60); Snd.win(); } else if (o.id === 'loskit') { Hero.tickT = T + .3; Snd.giggle(); } else if (o.id === 'misyats') Snd.yawn(); else if (o.sec) Snd.magic(); else Snd.friend(); },
-  key(k) { if (this.big) { this.big = null; Snd.page(); return true; } return false; },
-  down(p) { this.held = p; p.stop = Math.abs(this.v) > 60; this.v = 0; this.py = p.y; this.vt = T; }, cancel() { this.held = null; }, wheel(d) { this.y = clamp(this.y + d, 0, this.max); },
+  mystery(c, x, y, z) {
+    put(c, bit('star', '#ffbd46'), x, y, z / 21, -.16);
+    say(c, '?', x, y, z * .62, 'ink');
+  },
+  // A fragment of the landscape before anything happens. The hidden animation never runs here.
+  window(c, o, z) {
+    const q = this.scene(o, true);
+    if (!q) return;
+    const w = WORLDS[o.w], s = q.s, key = 'peek|' + o.id + '|' + Math.round(z);
+    if (!Cache.has(key) && this.asked) return;
+    put(c, made(key, z, z, g => {
+      this.asked = 1;
+      const span = Math.min(2 * s.x, 2 * (1460 - s.x), 260 * s.k), k = z / span;
+      g.beginPath(); g.arc(z / 2, z / 2, z / 2, 0, TAU); g.clip();
+      g.translate(z / 2, z / 2); g.scale(k, k); g.translate(-s.x, -s.y);
+      g.save(); w.paint(g, 1460, 1000, seeded(7)); g.restore();
+      g.translate(s.x, s.y); g.scale(s.k, s.k); s.idle(g, 1.2);
+    }), 0, 0);
+  },
+  // Finger tip, with one expanding ring for each tap.
+  finger(c, x, y, z, u) {
+    c.save(); c.translate(x, y); c.scale(z / 100, z / 100);
+    c.globalAlpha = 1 - u; c.strokeStyle = '#fff4ae'; c.lineWidth = 1.8;
+    c.beginPath(); c.arc(0, 0, 4 + u * 13, 0, TAU); c.stroke(); c.globalAlpha = 1;
+    const lift = Math.sin(u * Math.PI) ** 2;
+    c.translate(4 * lift, 7 * lift); c.rotate(-.46);
+    c.beginPath(); c.moveTo(-2.6, 14); c.lineTo(-2.6, 2); c.bezierCurveTo(-2.6, -1.5, 2.6, -1.5, 2.6, 2);
+    c.lineTo(2.6, 9); c.quadraticCurveTo(5, 7, 7, 10); c.quadraticCurveTo(10, 9, 11, 12);
+    c.quadraticCurveTo(15, 12, 14, 18); c.lineTo(12, 25); c.lineTo(0, 25); c.lineTo(-8, 16);
+    c.bezierCurveTo(-11, 12, -7, 10, -2.6, 14); c.closePath();
+    c.fillStyle = '#fff3d6'; c.fill(); c.lineJoin = 'round'; c.strokeStyle = INK; c.lineWidth = 1.45; c.stroke(); c.restore();
+  },
+  menuClue(c, id, z, t, i) {
+    // Show the actual corner to touch, with the same mascot, title and lanterns.
+    panel(c,-.46*z,-.5*z,.92*z,.93*z,.09*z,'#fff4cb');
+    panel(c,-.445*z,-.485*z,.89*z,.9*z,.08*z,'#352779');
+    const mx=.317*z, my=-.359*z;
+    Stage.prototype.drawMoon.call({moon:{x:mx,y:my,r:z*.09},moonTap:-9,moonN:0},c);
+    Hero.draw(c,0,-.14*z,z*.34,{bare:1});
+    for(let j=0;j<6;j++) put(c,paper(j,+(j===0),32),(j%3-1)*z*.209,(.128+.173*(j>2))*z,z*.122/32);
+    const letters=[...'Блимчик'], px=z*.103;
+    let at=-wide('Блимчик',px)/2-z*.045, dx=mx;
+    letters.forEach((ch,j)=>{
+      const w=wide(ch,px), x=at+w/2;
+      say(c,ch,x,my,px,'gold');
+      if (id==='melodiia') {
+        if (j===i) dx=x;
+        put(c,bit('star',j<i?'#73ffd8':'#ffe393'),x,my-px*.52,z/535);
+      }
+      at+=w;
+    });
+    return id==='loskit' ? [0,-.14] : [dx/z,my/z];
+  },
+  clue(c, o, x, y, z, t = -1) {
+    c.save(); c.translate(x, y);
+    const demo = t >= 0, id = o.id, rep = ['loskit', 'misyats', 'suziria'].includes(id) ? 5 : id === 'melodiia' ? 7 : 1;
+    const beat = Math.max(0, t - .3) * (rep === 1 ? 1 : 1.95) % (rep + .95), i = Math.min(rep - 1, Math.floor(beat));
+    let dx = 0, dy = .06;
+    if (demo && ['misyats','loskit','melodiia'].includes(id)) [dx,dy]=this.menuClue(c,id,z,t,i);
+    else if (o.w) { this.window(c, o, z); dy = id === 'lis2' ? -.12 : -.015; }
+    else if (o.pic) {
+      say(c, id.slice(-1), demo ? -.25 * z : 0, 0, z * (demo ? .31 : .6), 'gold');
+      if (demo) { say(c, '+1', z * .11, 0, z * .31, 'big'); dx = -.25; }
+    } else if (id === 'loskit') Hero.draw(c, 0, 0, z * .94, {bare: 1});
+    else if (id === 'misyats') Stage.prototype.drawMoon.call({ moon: { x: 0, y: 0, r: z * .34 }, moonTap: -9, moonN: 0 }, c);
+    else if (id === 'chainyk') { dx = demo ? Math.sin(t * 2) * .17 : 0; put(c, pic('x_tea', z * .8, 'full'), z * dx, 0, 1, -.08); }
+    else if (id === 'zirka') {
+      dx = demo ? .42 * (beat - .5) : .1; dy = dx * .48;
+      c.strokeStyle = '#ffe9a888'; c.lineCap = 'round'; c.lineWidth = z * .045; c.beginPath();
+      c.moveTo((dx - .36) * z, (dy - .17) * z); c.lineTo(dx * z, dy * z); c.stroke();
+      put(c, bit('star', '#ffdf75'), dx * z, dy * z, z / (demo ? 87 : 50), -.15);
+    } else if (id === 'suziria') {
+      const a = [[-.34, .02], [-.15, -.22], [0, .16], [.15, -.06], [.34, .08]];
+      [dx, dy] = a[i];
+      a.forEach(([u, v], j) => put(c, bit('star', '#ffedba'), z * u, z * v, z / (demo && j > i ? 380 : 155)));
+    } else {
+      const letters = 'Бли', px = z * .36;
+      for(let j=0;j<3;j++) put(c,bit('star','#ffe393'),(j-1)*.23*z,-z*.24,z/145);
+      let at = -wide(letters, px) / 2;
+      [...letters].forEach((s, j) => { const w = wide(s, px); if (j === i) dx = (at + w / 2) / z;
+        say(c, s, at + w / 2, 0, px, 'gold'); at += w; });
+    }
+    if (demo) {
+      if (beat < rep) this.finger(c, dx * z, dy * z, z, beat % 1);
+      if (rep === 5) for (let j = 0; j < rep; j++) put(c, bit('star', j <= i ? '#ffdb73' : '#65579e'), (j - 2) * z * .117, z * .48, z / 265);
+    }
+    c.restore();
+  },
+  hint(c, b) {
+    const o = b.o, t = T - b.t, x = W / 2, z = Math.min(W * .8, H * .56, 340);
+    const labels = { loskit: 'Полоскочи Блимчика 5 разів', misyats: 'Торкнись місяця 5 разів', suziria: 'Торкнись неба 5 разів', zirka: 'Злови зірку в небі', chainyk: 'Злови чайник у грі', melodiia: 'Торкнись усіх літер' };
+    const places = { lis: 'у лісі', more: 'в морі', zyma: 'у снігу', hmary: 'у хмарах', pechera: 'у печері', dahy: 'на дахах' };
+    const title = !o.sec ? 'Засвіти 8 ліхтариків' : o.w ? 'Шукай ' + places[o.w] : labels[o.id] || 'Торкнись цифри в прикладі';
+    const px = Math.min(33, H * .074, W * .88 / wide(title, 1));
+    if (o.sec) {
+      const y = H * .46;
+      b.demo={x,y,z}; shine(c, x, y, z * .82, .23); this.clue(c, o, x, y, z, t);
+      say(c, title, x, y + .58 * z + px, px, 'big');
+      return;
+    }
+    const r = clamp(H * .084, 24, 42), y = H / 2 - r * .72, a = z * .112, n = b.kept ? b.kept.n : 0;
+    say(c, title, x, y - .37 * z, px, 'big');
+    const lit = Math.min(8, n + Math.floor(t * 4.5 % (8 - n + 6)));
+    for (let i = 0; i < 8; i++) {
+      const xx = x + (i % 4 - 4) * a * 1.12, yy = y + (i < 4 ? -.73 : .73) * a;
+      if (i < lit) shine(c, xx, yy, a * 1.2, .65); else c.globalAlpha = .38;
+      put(c, paper(i % 5, +(i < lit), a), xx, yy); c.globalAlpha = 1;
+    }
+    // The world determines which friend wakes. A wrapped surprise promises no particular animal.
+    const xx=x+z*.31, size=z*.36;
+    if (lit===8) shine(c,xx,y,z*.37,.68);
+    c.save(); c.translate(xx,y); c.scale(size/100,size/100);
+    panel(c,-42,-20,84,66,8,'#ed6486');
+    panel(c,-47,-31,94,19,5,'#ff9b9b');
+    panel(c,-9,-31,18,77,3,'#ffcf58');
+    c.strokeStyle='#ffdd73'; c.lineWidth=7; c.lineCap='round';
+    for(const dir of [-1,1]){
+      c.beginPath(); c.moveTo(0,-33);
+      c.bezierCurveTo(9*dir,-64,45*dir,-60,20*dir,-37);
+      c.lineTo(0,-33); c.stroke();
+    }
+    this.mystery(c,0,12,54);
+    c.restore();
+    c.strokeStyle = '#fff4cf'; c.lineWidth = z * .019; c.lineJoin = c.lineCap = 'round'; c.beginPath();
+    c.moveTo(x, y); c.lineTo(x + z * .08, y); c.moveTo(x + z * .04, y - z * .04); c.lineTo(x + z * .08, y); c.lineTo(x + z * .04, y + z * .04); c.stroke();
+    b.play = { x, y: y + z * .3 + r, r };
+    shine(c, x, b.play.y, r * 1.8, .42); disc(c, x, b.play.y, r, 'next');
+  },
+  detail(c, b) {
+    const o = b.o, t = back((T - b.t) * 2.6), zz = b.z = Math.min(W * .84, H * .7), px = clamp(H * .06, 24, 50), y = b.y = H * .44;
+    c.fillStyle = 'rgba(20,12,66,.88)'; c.fillRect(0, 0, W, H);
+    if (!o.on) return this.hint(c, b);
+    shine(c, W / 2, y, zz * .8, .5);
+    const q = (T - b.t - .4) / 2.8, w = Math.min(px, W * .9 / wide(o.name, 1));
+    if (o.sec) { c.save(); c.translate(W / 2, y); c.scale(t, t); this.icon(c, o, 0, 0, zz * .92, q <= 0 ? 0 : q < 1 ? q : (T - b.t - 3.2) % 4.4 < 1.6 ? 0 : ((T - b.t - 4.8) % 4.4) / 2.8); c.restore(); }
+    else {
+      const j = Math.max(0, 1 - (T - b.hop) * 1.7);
+      c.save(); c.translate(W / 2, y + Math.sin(T * 2) * 4 - Math.abs(Math.sin(j * 9)) * j * zz * .12);
+      c.rotate(Math.sin(T * 1.4) * .02); c.scale(t, t); put(c, pic(o.pic, zz), 0, 0);
+      c.scale(zz / 1000, zz / 1000); c.translate(-500, -500);
+      drawEyes(c, PICS[o.pic], { blink: T % 3.7 < .15 || j > .4 ? 1 : 0, x: Math.sin(T * .7) * .5 }); c.restore();
+    }
+    say(c, o.name, W / 2, y + zz * .5 + px * .8, w, 'big', t);
+  },
+  show(o) { this.big = { o, t: T, hop: -9 };
+    if (!o.on) { if (!o.sec) this.big.kept = Play.hold || Play.recall(); Snd.page(); return; }
+    if (o.id === 'zirka') { Fx.rain(40, 'star'); Snd.magic(); } else if (o.id === 'melodiia') { Fx.rain(60); Snd.win(); } else if (o.id === 'loskit') { Hero.tickT = T + .3; Snd.giggle(); } else if (o.id === 'misyats') Snd.yawn(); else if (o.sec) Snd.magic(); else Snd.friend(); },
+  key(k) { if (this.big) { this.big = null; Fx.a = []; Snd.page(); return true; } return false; },
+  down(p) { this.held = p; p.stop = Math.abs(this.v) > 60; this.v = 0; this.py = p.y; this.vt = T; }, cancel() { this.held = null; }, wheel(d) { if (this.big) return; this.y = clamp(this.y + d, 0, this.max); },
   move(p) { if (this.held !== p || this.big) return; const d = this.py - p.y; this.py = p.y; this.y += d * (this.y < 0 || this.y > this.max ? .4 : 1); const k = Math.max(.008, T - this.vt); this.vt = T; this.v = this.v * .6 + d / k * .4; },
   up(p) {
-    this.held = null; if (T - this.vt > .1) this.v = 0; if (this.big) { this.big = null; Snd.page(); return; } if (p.far || p.stop) return; const L = this.L;
-    if (p.y < L.head) { const i = p.x > W / 2 ? 1 : 0; if (Math.abs(p.x - W / 2) < L.tw + 8 && i !== this.tab) { this.tab = i; this.y = 0; this.layout(); Snd.page(); } return; }
-    const o = this.sets[this.tab].find(o => p.x > o.x && p.x < o.x + L.cw && p.y > o.y && p.y < o.y + o.h); if (!o) return; if (o.on) this.show(o); else Snd.tap();
+    this.held = null; if (T - this.vt > .1) this.v = 0; if (p.far || p.stop) return; const L = this.L;
+    if (this.big) {
+      const b = this.big, a = b.play;
+      if (Math.hypot(p.x - L.m - L.r, p.y - L.m - L.r) < L.r + 8) return this.key('back');
+      if (a && Math.hypot(p.x - a.x, p.y - a.y) < a.r + 10) {
+        const lvl = b.kept && b.kept.lvl;
+        Play.lvl = Sums.LEVELS.some(l => l.id === lvl) ? lvl : Store.d.lvl;
+        Snd.good(0); go(Play); return;
+      }
+      if (b.demo && Math.abs(p.x-b.demo.x)<b.demo.z*.58 && Math.abs(p.y-b.demo.y)<b.demo.z*.58) {
+        if (['misyats','loskit','melodiia','suziria','zirka'].includes(b.o.id)) {
+          Home.follow=b.o.id; Snd.page(); go(Home);
+          if (Home.follow==='zirka') Home.st.nextStar=T+1.4;
+        } else { b.t=T; Snd.tap(); Fx.burst(p.x,p.y,5); }
+        return;
+      }
+      if (b.o.on && !b.o.sec && Math.hypot(p.x - W / 2, p.y - b.y) < b.z * .49) {
+        b.hop = T; Snd.giggle(.85); Fx.burst(p.x, p.y, 8, { k: 'heart', col: '#ff9ac0' }); return;
+      }
+      this.key('back'); return;
+    }
+    if (p.y < L.head) { const i = p.x > L.mid ? 1 : 0; if (Math.abs(p.x - L.mid) < L.tw + 8 && i !== this.tab) { this.tab = i; this.y = 0; this.layout(); Snd.page(); } return; }
+    const o = this.sets[this.tab].find(o => p.x > o.x && p.x < o.x + L.cw && p.y > o.y && p.y < o.y + o.h); if (!o) return; this.show(o);
   },
 };

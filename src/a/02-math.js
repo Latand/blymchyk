@@ -136,7 +136,7 @@ const Sums = (() => {
   }
 
   // ---------- from numbers to an example ----------
-  const CAP = { d10: 12, d20: 22, d100: 110, mul: 110, dil: 13 };
+  const CAP = { d10: 10, d20: 20, d100: 100, mul: 110, dil: 13 };
   const side = e => e.join(' ');
   function build(step, q, R, st) {
     const lv = step.lv, ex = { step: step.id, key: '', kind: q.k, show: [], full: [], opts: [], good: [], help: null };

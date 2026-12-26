@@ -206,5 +206,5 @@ const night = () => { const h = new Date().getHours(); return h >= 20 || h < 6; 
 /* --- secrets: found ones are shown in the book --- */
 const SECRETS = [['loskit', 'лоскіт'], ['misyats', 'сонний місяць'], ['zirka', 'зірка впала'], ['suziria', 'сузір’я'], ['melodiia', 'мелодія'], ['chainyk', 'летючий чайник']];
 const Note = { t: -9, s: '' };
-function found(id) { if (Store.secret(id)) { Note.t = T; Note.s = 'секрет!'; setTimeout(() => Snd.friend(), 500); } }
+function found(id) { if (Store.secret(id)) { Note.t = T; Note.s = 'Секрет! +1'; setTimeout(() => Snd.friend(), 500); } }
 function drawNote(c) { const q = (T - Note.t) / 2.2; if (q < 0 || q > 1) return; const a = q < .12 ? back(q / .12) : q > .85 ? (1 - q) / .15 : 1, r = scr.noteR || clamp(H * .045, 17, 28), px = Math.min(r, 28), ww = wide(Note.s, px) + px * 1.6, w = Math.max(ww + px * 1.5, scr === Home && Home.book ? Home.book.w : 0), x = W / 2, y = scr.noteY ? scr.noteY(r) : Math.max(px * 1.3, H * .045); c.save(); c.globalAlpha = clamp(a); c.translate(x, y); c.scale(a, a); panel(c, -w / 2, -r, w, r * 2, r, '#fff4cf'); put(c, bit('star', '#ffb938'), -ww / 2 + px * .5, 0, px / 15, T * 2); say(c, Note.s, px * .8, 0, px, 'ink'); c.restore(); }
