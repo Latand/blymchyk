@@ -73,7 +73,34 @@ const Book = {
     else if (o.id === 'misyats') { put(c, made('mi' + Math.round(z), z, z, g => { g.translate(z / 2, z / 2); g.fillStyle = '#ffe6a6'; g.beginPath(); g.arc(0, 0, z * .29, 0, TAU); g.fill(); g.strokeStyle = '#7a4a4a'; g.lineWidth = z * .025; g.lineCap = 'round'; for (const s of [-1, 1]) { g.beginPath(); g.arc(s * z * .1, 0, z * .05, .3, Math.PI - .3); g.stroke(); } g.beginPath(); g.arc(0, z * .09, z * .045, .3, Math.PI - .3); g.stroke(); }), x, y + z * .07); cap(c, x - z * .03, y - z * .12, z * .38, -.15); }
     else if (o.id === 'suziria') { const P = [[-.3, .12], [-.14, -.16], [.05, .05], [.2, -.22], [.32, .16]]; c.strokeStyle = 'rgba(255,240,190,.7)'; c.lineWidth = Math.max(2, z * .014); c.beginPath(); P.forEach(q => c.lineTo(x + q[0] * z, y + q[1] * z)); c.stroke(); P.forEach(q => put(c, bit('star', '#fff1b8'), x + q[0] * z, y + q[1] * z, z / 120)); }
     else if (o.id === 'zirka') { const g = c.createLinearGradient(x + z * .16, y + z * .1, x - z * .36, y - z * .26); g.addColorStop(0, '#fff3c0'); g.addColorStop(1, 'rgba(255,243,192,0)'); c.strokeStyle = g; c.lineWidth = z * .07; c.lineCap = 'round'; c.beginPath(); c.moveTo(x + z * .16, y + z * .1); c.lineTo(x - z * .36, y - z * .26); c.stroke(); put(c, bit('star', '#ffd75e'), x + z * .17, y + z * .11, z / 55); }
-    else ['Б', 'л', 'и'].forEach((s, i) => say(c, s, x + (i - 1) * z * .23, y + (i % 2 ? -.07 : .06) * z, z * .34, 'gold'));
+    else { c.translate(x,y); this.music(c,z,true); }
+    c.restore();
+  },
+  // A melody stays recognizable even when the title cannot be read.
+  music(c,z,lit=false) {
+    c.save();
+    for(let j=0;j<7;j++) {
+      const x=(j-3)*z*.115, beat=lit ? Math.sin(4*T-j*.85) : 0;
+      const y=z*(-.23+.009*(j-3)**2+.027*beat);
+      put(c,bit('star',lit ? '#85ffcc' : '#ffe393'),x,y,z/170*(1+.1*beat));
+    }
+    c.translate(0,z*.025);
+    if(lit) {
+      shine(c,0,.05*z,z*.42,.42);
+      c.rotate(Math.sin(3*T)*.13);
+    }
+    c.strokeStyle=c.fillStyle=lit ? '#ffdd69' : '#ffe393';
+    c.lineWidth=z*.057; c.lineCap=c.lineJoin='round';
+    c.beginPath(); c.moveTo(-z*.105,.2*z); c.lineTo(-z*.105,.018*z);
+    c.lineTo(z*.16,-.03*z); c.lineTo(z*.16,z*.15); c.stroke();
+    for(const [u,v] of [[-.16,.21],[.105,.16]]) {
+      c.fillStyle=lit?'#ffdb73':'#ffe393';
+      c.beginPath(); c.ellipse(u*z,v*z,z*.091,z*.073,-.38,0,TAU); c.fill();
+      if(lit) {
+        c.fillStyle='#fff6c6';
+        c.beginPath(); c.ellipse((u-.018)*z,(v-.029)*z,z*.032,z*.012,-.38,0,TAU); c.fill();
+      }
+    }
     c.restore();
   },
   card(c, o, x, y) {
@@ -195,17 +222,7 @@ const Book = {
       [dx, dy] = a[i];
       a.forEach(([u, v], j) => put(c, bit('star', '#ffedba'), z * u, z * v, z / (demo && j > i ? 380 : 155)));
     } else {
-      // Seven notes, one above each of the seven tappable letters.
-      for(let j=0;j<7;j++) {
-        const x=(j-3)*z*.122;
-        put(c,bit('star','#ffe393'),x,-.19*z,z/178);
-      }
-      c.strokeStyle=c.fillStyle='#ffe393'; c.lineWidth=z*.048; c.lineCap='round';
-      c.beginPath(); c.moveTo(-z*.105,.2*z); c.lineTo(-z*.105,.018*z);
-      c.lineTo(z*.16,-.03*z); c.lineTo(z*.16,z*.15); c.stroke();
-      for(const [u,v] of [[-.16,.21],[.105,.16]]) {
-        c.beginPath(); c.ellipse(u*z,v*z,z*.085,z*.066,-.38,0,TAU); c.fill();
-      }
+      this.music(c,z);
     }
     if (demo) {
       if (beat < rep) this.finger(c, dx * z, dy * z, z, beat % 1);
