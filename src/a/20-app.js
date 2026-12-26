@@ -4,7 +4,7 @@ const newCanvas = (w, h) => { const c = document.createElement('canvas'); c.widt
 let lastP = null; const lastTouch = () => (lastP && T - lastP[2] < 2.5 ? lastP : null);
 function go(s) {
   free(still); still = null; if (scr) try { const s0 = newCanvas(main.width, main.height); s0.getContext('2d').drawImage(main, 0, 0); still = s0; } catch (e) { /* no fade */ }
-  try { if (scr) scr.leave(); } catch (e) { console.error(e); } scr = s; Fx.a = []; pressed = ''; for (const p of ptrs.values()) p.dead = 1; s.enter(); stillT = goT = T;
+  try { if (scr) scr.leave(); } catch (e) { console.error(e); } scr = s; Fx.a = []; Note.t = -9; pressed = ''; for (const p of ptrs.values()) p.dead = 1; s.enter(); stillT = goT = T;
 }
 /* a slow device gets a coarser picture instead of a slow game: 2, 1.5, 1.15 points of the screen */
 const Pace = { cap: 2, n: 0, s: 0, half: 0, js: 0, see(d, js) { if (document.hidden || d > 400 || T - stillT < 1.5) return; this.n++; this.s += d; this.js += js || 0; if (d > 31 && d < 36) this.half++; if (this.n >= 100) { const saving = this.half > .85 * this.n && this.js / this.n < 10; if (this.s / this.n > 25 && !saving && DPR > 1.2) {   // an even 30 a second is the phone saving power, not a slow game
@@ -30,6 +30,8 @@ function down(e) {
   const o = [...ptrs.values()].find(o => !o.dead); if (o) { p.dead = 1; p.by = o.id; } if (T - goT < .45) p.dead = 1; ptrs.set(e.pointerId, p); if (!p.dead) press(p, q);
 }
 function press(p, q) {
+  // Keep a moving hint under the fingertip even when a button is behind it.
+  if (scr===Home && (p.guide=Home.guided(q))) return;
   const b = !(scr === Book && scr.big) && scr.btns.filter(b => Math.hypot(b.x - q.x, b.y - q.y) < b.r).sort((a, b) => Math.hypot(a.x - q.x, a.y - q.y) - Math.hypot(b.x - q.x, b.y - q.y))[0]; if (b) { p.btn = b; pressed = b.id; return; } scr.down(p);
 }
 function move(e) { const p = ptrs.get(e.pointerId); if (!p) return; e.preventDefault(); const q = pos(e); p.x = q.x; p.y = q.y; lastP = [q.x, q.y, T]; if (Math.hypot(q.x - p.x0, q.y - p.y0) > 14) p.far = 1; if (p.dead) return; if (p.btn) { pressed = Math.hypot(p.btn.x - q.x, p.btn.y - q.y) < p.btn.r * 1.5 ? p.btn.id : ''; return; } scr.move(p); }

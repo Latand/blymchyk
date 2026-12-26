@@ -7,28 +7,59 @@ const Home = {
       this.st?.free(); this.st = new Stage(WORLDS.lis, Math.floor(Math.random()*2e9));
       for (const i of [1,4,6]) this.st.light[i] = .85;
     }
-    if (!this.st) { this.st = new Stage(nextWorld(1), Math.floor(Math.random() * 2e9)); for (const i of [1, 4, 6]) this.st.light[i] = .85; } else { if (this.st.made !== `${W} ${H} ${DPR}`) this.st.size(); Air.set(this.st.o.air); } this.t0 = T; this.lt = []; this.layout(); },
+    if (!this.st) { this.st = new Stage(nextWorld(1), Math.floor(Math.random() * 2e9)); for (const i of [1, 4, 6]) this.st.light[i] = .85; } else { if (this.st.made !== `${W} ${H} ${DPR}`) this.st.size(); Air.set(this.st.o.air); } this.t0 = T; this.lt = []; this.kept = Play.hold || Play.recall(); this.layout();
+    this.st.chasing = this.follow === 'zirka';
+    if (this.st.chasing) { this.st.star = null; this.st.nextStar = T+.55; } },
   resize() { this.st.size(); Air.set(this.st.o.air); this.layout(); },
-  leave() { this.follow = null; },
+  leave() { this.st.chasing = false; this.follow = null; },
   showClue(c) {
-    const id=this.follow, L=this.L, m=this.st.moon, age=T-this.t0;
-    if (!id || Store.d.s[id] || age>15) return;
+    this.guide=null;
+    const L=this.L, m=this.st.moon, age=T-this.t0;
+    const id = this.follow || (this.lt.some(Boolean) ? 'melodiia' :
+      Hero.tick%5 && T-Hero.tickT<8 ? 'loskit' :
+      this.st.own.length ? 'suziria' : null);
+    if (!id || Store.d.s[id]) return;
     const z=clamp(Math.min(W,H)*.54,125,210);
     if (id==='melodiia') {
       for (const q of L.chars) put(c,bit('star', this.lt[q.i] ? '#66f5c1' : '#ffe497'),q.x,L.ty-L.title*.5,L.title/110);
       const q=L.chars.find(q=>!this.lt[q.i]);
-      if(q) Book.finger(c,q.x,L.ty,z,age%1);
+      if(q) {
+        this.guide={id,x:q.x,y:L.ty,q,r:clamp(q.w*.46,11,26)};
+        Book.finger(c,q.x,L.ty,z,age%1);
+      }
     } else if (id==='misyats'||id==='loskit') {
       const moon=id==='misyats';
       if (moon && !m) return;
       const x=moon?m.x:L.hx,y=moon?m.y:L.hy;
-      const n=moon?this.st.moonN:T-Hero.tickT<2 ? Hero.tick%5 : 0;
-      for(let j=0;j<5;j++) put(c,bit('star',j<n?'#ffe575':'#8472bf'),x+(j-2)*(moon?12:18),y+(moon?m.r+11:L.hz*.48),moon ? .68 : .85);
+      this.guide={id,x,y,r:moon ? m.r+10 : L.hz*.43};
+      const n=moon?this.st.moonN:T-Hero.tickT<8 ? Hero.tick%5 : 0;
+      if (!moon || !n) progressStars(c,x,y+(moon?m.r+11:L.hz*.43),n,moon?12:18);
       Book.finger(c,x,y,z*.73,age%1);
     } else if (id==='suziria') {
       const i=this.st.own.length%5;
-      Book.finger(c,W*(.08+.035*i),L.hy+(.04-(i%2)*.09)*H,z*.75,age%1);
-    } else if (id==='zirka' && this.st.star?.px) Book.finger(c,this.st.star.px,this.st.star.py,z*.7,age%1);
+      const low=H<460;
+      const pts = Array.from({length:5},(_,j)=>low
+        ? [W*(.812+.038*j),H*(j%2 ? .29:.37)]
+        : [W*(.07+.046*j),Math.min(L.hy,H*.34)+(j%2?-.034:.035)*H]);
+      this.guide={id,x:pts[i][0],y:pts[i][1],r:21};
+      for(let j=i;j<5;j++) put(c,bit('star',j===i?'#ffdf7b':'#8279bf'),...pts[j],j===i ? 1.05 : .6);
+      Book.finger(c,...pts[i],z*.75,age%1);
+    } else if (id==='zirka' && this.st.star?.px) {
+      this.guide={id,x:this.st.star.px,y:this.st.star.py,r:46,star:{...this.st.star}};
+      Book.finger(c,this.guide.x,this.guide.y,z*.7,age%1);
+    }
+  },
+  guided(p) {
+    const a=this.guide;
+    return a && !Store.d.s[a.id] && Math.hypot(p.x-a.x,p.y-a.y)<a.r ? a : null;
+  },
+  note(q) {
+    this.lt[q.i]=T;
+    Snd.kal(q.i*2%11+(q.i>4?2:0));
+    Fx.burst(q.x,this.L.ty,5,{v:.5,g:60});
+    if(this.L.chars.every(q=>this.lt[q.i])) {
+      this.lt=[]; Snd.win(); Fx.rain(70); Hero.cheer(3); found('melodiia');
+    }
   },
   layout() {
     const up = W / H < .85, low = H < 460, L = this.L = {}, n = Sums.LEVELS.length, m = 14;
@@ -68,26 +99,46 @@ const Home = {
       }
       say(c,label,mark*.5,0,Math.min(L.lab,(lw-mark-10)*100/wide(label,100)),'pale');
       c.restore();
+      if (this.kept?.lvl === o.l.id) {
+        const px = clamp(z*.22,12,21), txt=this.kept.n+'/8', bw=wide(txt,px)+px;
+        panel(c,o.x-bw/2,o.y-z*.68,bw,px*1.42,px*.7,'#ffdf79');
+        say(c,txt,o.x,o.y-z*.68+px*.7,px,'ink');
+      }
     }
-    const nF = Object.keys(Store.d.f).filter(k => PICS[k]).length, count = nF + '/' + friends().length, secrets = Object.keys(Store.d.s).filter(k=>Store.d.s[k]).length, px = L.px, r = L.r, ww = W<355 ? 0 : wide('друзі', px), nw = Math.max(px * 1.5, wide(count, px * .92) + px * .9), w = 4 * r + (ww ? ww+20 : 5) + nw + r * 3.55; this.book = { x: W / 2, y: L.by, w, h: r * 2 }; c.save(); c.translate(W / 2, L.by); const k = pressed === 'book' ? .95 : 1; c.scale(k, k); panel(c, -w / 2, -r + 3, w, r * 2, r, 'rgba(20,12,66,.5)'); panel(c, -w / 2, -r, w, r * 2, r, '#fff4cf');
+    const nF = Object.keys(Store.d.f).filter(k => PICS[k]).length, count = nF + '/' + friends().length, secrets = secretScore(), px = L.px, r = L.r, ww = W<355 ? 0 : wide('друзі', px), nw = Math.max(px * 1.5, wide(count, px * .92) + px * .9), w = 4 * r + (ww ? ww+20 : 5) + nw + r * 4.5; this.book = { x: W / 2, y: L.by, w, h: r * 2 }; c.save(); c.translate(W / 2, L.by); const k = pressed === 'book' ? .95 : 1; c.scale(k, k); panel(c, -w / 2, -r + 3, w, r * 2, r, 'rgba(20,12,66,.5)'); panel(c, -w / 2, -r, w, r * 2, r, '#fff4cf');
     bookIcon(c, -w / 2 + r, -1, r * .93);
     const known = Object.keys(Store.d.f).filter(k => PICS[k]).slice(-1)[0] || (friends()[0] || {}).id; if (known) { const s = pic(known, r * 1.8, Store.d.f[known] ? 'full' : 'shade'); c.drawImage(s.c, -w / 2 + r * 2.1, -r * .9, s.w, s.h); } let x = -w / 2 + 4 * r + 5; if (ww) { say(c, 'друзі', x + 5 + ww / 2, 0, px, 'ink'); x += ww + 15; } panel(c, x, -px * .75, nw, px * 1.5, px * .75, INK); say(c, count, x + nw / 2, 0, px * .92, 'pale');
     this.secretX = W/2 + x + nw + 3;
-    Book.mystery(c,x+nw+r,0,1.47*r);
-    say(c,secrets,x+nw+2.39*r,0,px,'ink');
+    if (allSecrets()) put(c,bit('star','#ffbc39'),x+nw+r,0,r/14);
+    else Book.mystery(c,x+nw+r,0,1.47*r);
+    say(c,secrets,x+nw+3.06*r,0,px*.88,'ink');
     c.restore();
     this.showClue(c);
+    if (this.kept && T-this.t0>5 && !this.follow && !this.lt.some(Boolean) && (T-this.t0)%7>5) {
+      const o=this.lv.find(o=>o.l.id===this.kept.lvl);
+      if (o) Book.finger(c,o.x,o.y,Math.min(W*.4,160),(T-this.t0)%1);
+    }
     disc(c, 14 + L.r, 14 + L.r, L.r, Store.d.snd ? 'on' : 'off', { id: 'snd', dark: 1 });
   },
   key(k) { const i = k === 'ok' ? Sums.LEVELS.findIndex(l => l.id === Store.d.lvl) : k - 1, b = this.btns.find(b => b.id === 'lv' + i); if (b) b.tap(); },
   down(p) { const b = this.book; if (b && Math.abs(p.x - b.x) < b.w / 2 + 6 && Math.abs(p.y - b.y) < b.h / 2 + 8) pressed = p.k = 'book'; }, move() {}, cancel() { pressed = ''; },
   up(p) {
-    pressed = ''; if (p.k === 'book') { const b = this.book; if (Math.abs(p.x - b.x) < b.w / 2 + 20 && Math.abs(p.y - b.y) < b.h) { Snd.page(); Book.tab = p.x>=this.secretX ? 1 : 0; go(Book); } return; } if (p.far) return; const L = this.L;
+    pressed = ''; if (p.k === 'book') { const b = this.book; if (Math.abs(p.x - b.x) < b.w / 2 + 20 && Math.abs(p.y - b.y) < b.h) { Snd.page(); Book.tab = p.x>=this.secretX || this.follow && Store.d.s[this.follow] || T-Note.t < 2.2 ? 1 : 0;
+      Book.seek = true; go(Book); } return; } if (p.far) return; const L = this.L;
+    const a=p.guide || this.guided(p);
+    if (a) {
+      if (a.q) return this.note(a.q);
+      if (a.id==='loskit') return Hero.tickle(a.x,a.y);
+      if (a.id==='suziria') return this.st.dot(a.x,a.y);
+      if (a.id==='zirka') { this.st.chasing=false; this.st.star=a.star || this.st.star; }
+      this.st.touch(a.x,a.y); return;
+    }
     // A finger on the caption or lantern base is choosing that level, too.
     const level = this.lv.find(o => Math.abs(p.x-o.x) < L.cw*.49 && p.y >= o.y-L.z*.64 && p.y <= o.y+L.ly+L.lab*.85);
     if (level) return this.btns[level.i].tap();
     if (Math.hypot(p.x - L.hx, p.y - L.hy) < L.hz * .42) return Hero.tickle(L.hx, L.hy);
-    const q = L.chars.find(q => Math.abs(p.x - q.x) < q.w / 2 + 1 && Math.abs(p.y - L.ty) < L.title * .55); if (q) { this.lt[q.i] = T; Snd.kal(q.i * 2 % 11 + (q.i > 4 ? 2 : 0)); Fx.burst(q.x, L.ty, 5, { v: .5, g: 60 }); if (L.chars.every(q => this.lt[q.i])) { this.lt = []; Snd.win(); Fx.rain(70); Hero.cheer(3); found('melodiia'); } return; }
+    const q=L.chars.find(q=>Math.abs(p.x-q.x)<q.w/2+1 && Math.abs(p.y-L.ty)<L.title*(this.follow==='melodiia' ? .8 : .55));
+    if (q) return this.note(q);
     if (this.st.touch(p.x, p.y)) return; if (p.y < H * .45 && this.st.moon) this.st.dot(p.x, p.y);
   },
 };
@@ -109,6 +160,16 @@ function face(c, s, x, y, z, tone, lit = 0, rot = 0) {
 function hung(c, st, i, s, tone, k = 1) { const p = st.place(i), z = 62 * p.s * k, r = Math.sin(T * 1.2 + i * 1.7) * .06; shine(c, p.x, p.y, z * (1.75 + .08 * Math.sin(T * 3.1 + i * 2)), .62 * k); face(c, s, p.x + r * 20 * p.s, p.y, z, tone, 1, r); }
 function bulbs(c, a, b) { const n = Math.max(4, Math.round((b - a) / (W < 500 ? 46 : 62))), y = x => 5 + Math.sin((x - a) / (b - a) * Math.PI * (W < 500 ? 2 : 4)) ** 2 * (H < 460 ? 7 : 15); c.strokeStyle = 'rgba(40,26,96,.8)'; c.lineWidth = 2; c.beginPath(); for (let x = a; x <= b; x += 8) c.lineTo(x, y(x)); c.stroke(); for (let i = 0; i < n; i++) { const x = lerp(a, b, (i + .5) / n), k = .55 + .45 * Math.sin(T * 2.4 + i * 1.9), o = ['255,120,120', '255,214,94', '120,235,170', '120,190,255', '215,150,255'][i % 5]; shine(c, x, y(x) + 7, 17, k * .8, o); c.fillStyle = `rgb(${o})`; c.globalAlpha = .55 + .45 * k; c.beginPath(); c.ellipse(x, y(x) + 7, 4.2, 6, 0, 0, TAU); c.fill(); c.globalAlpha = 1; } }
 const friends = (w) => Object.values(PICS).filter(p => p.id.startsWith('f_') && (!w || p.world === w));
-/* a landscape she hasn't just seen; not: one more to leave out */
-function nextWorld(peek, not) { const ids = Object.keys(WORLDS), old = Store.d.w, a = ids.filter(i => i !== not && !old.slice(-Math.min(3, ids.length - 1)).includes(i)), b = ids.filter(i => i !== not), id = pick(a.length ? a : b.length ? b : ids); if (!id) return null; if (!peek) seenWorld(id); return WORLDS[id]; }
+/* Until the album is full, only visit worlds with sleeping friends.
+   Among them keep the least explored worlds first, then vary the scenery. */
+function nextWorld(peek, not) {
+  const ids = Object.keys(WORLDS), old = Store.d.w;
+  const missing = ids.map(id => friends(id).filter(p => !Store.d.f[p.id]).length);
+  const most = Math.max(...missing), pool = ids.filter((id,i) => missing[i] === most);
+  const other = pool.filter(id => id !== not), fresh = other.filter(id => !old.includes(id));
+  const id = pick(fresh.length ? fresh : other.length ? other : pool);
+  if (!id) return null;
+  if (!peek) seenWorld(id);
+  return WORLDS[id];
+}
 function seenWorld(id) { Store.d.w = [...Store.d.w, id].slice(-3); Store.save(); }

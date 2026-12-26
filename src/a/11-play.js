@@ -17,11 +17,18 @@ const Play = {
   btns: [], lvl: 'd100', hold: null,
   enter() {
     if (Home.st) { Home.st.free(); Home.st = null; } if (this.st) this.st.free(); const kept = this.hold || this.recall(), old = kept && kept.lvl === this.lvl ? kept : null; this.hold = null; this.fly = []; this.bigDigit = null; this.tea = null; this.ex = null; this.F = null; this.phase = 'ask'; this.peekT = -9; this.trail = null; this.drag = null; this.oops = null;
+    const target = this.request || old?.target;
+    this.request = null;
+    const chosen = friends().find(p => p.id === target && !Store.d.f[p.id] && WORLDS[p.world]);
+    // Choosing a silhouette moves the same unfinished puzzle, including lit lamps.
+    if (chosen || old) Ahead.drop();
+    const change = chosen && chosen.world !== old?.o.id;
+    if (change) seenWorld(chosen.world);
     if (old) {                                                                                         // she comes back to a round that was not finished
-      this.st = new Stage(old.o, old.seed); this.n = old.n; this.lamps = old.lamps.map(l => ({ v: l.v, tone: l.tone, on: T - 9 })); this.st.light = this.lamps.map(() => 1); this.teaAt = old.teaAt; this.pals = old.pals; this.goal = this.chooseFriend(); this.stand(); this.ask(old.ex); return;
+      this.st = new Stage(change ? WORLDS[chosen.world] : old.o, old.seed); this.n = old.n; this.lamps = old.lamps.map(l => ({ v: l.v, tone: l.tone, on: T - 9 })); this.st.light = this.lamps.map(() => 1); this.teaAt = old.teaAt; this.pals = change ? [] : old.pals; this.goal = chosen || this.chooseFriend(); this.stand(); this.ask(old.ex); return;
     }
-    this.st = Ahead.take(); this.n = 0; this.lamps = []; this.teaAt = Math.random() < .4 ? 2 + Math.floor(Math.random() * 5) : 99; const w = this.st.o.id;
-    this.goal = this.chooseFriend(); this.pals = friends(w).filter(p => Store.d.f[p.id]).sort(() => Math.random() - .5).slice(0, 2).map(p => ({ p, hop: -9 })); this.stand(); try { Sums.start(Store.d.m, this.lvl); } catch (e) { console.error(e); } this.ask();
+    this.st = chosen ? new Stage(WORLDS[chosen.world], Math.floor(Math.random()*2e9)) : Ahead.take(); this.n = 0; this.lamps = []; this.teaAt = Math.random() < .4 ? 2 + Math.floor(Math.random() * 5) : 99; const w = this.st.o.id;
+    this.goal = chosen || this.chooseFriend(); this.pals = friends(w).filter(p => Store.d.f[p.id]).sort(() => Math.random() - .5).slice(0, 2).map(p => ({ p, hop: -9 })); this.stand(); try { Sums.start(Store.d.m, this.lvl); } catch (e) { console.error(e); } this.ask();
   },
   leave() {
     Help.close(); this.drag = null; const n = this.n + (this.phase === 'right' ? 1 : 0); if (this.phase === 'end' || n >= 8 && this.phase === 'right') this.wake();                                          // all lanterns burn: the friend is hers even if she goes away now
@@ -29,15 +36,15 @@ const Play = {
   },
   /* a round begun: kept while she looks round the game, and for the rest of the day when the page is closed */
   half() {
-    const lamps = this.lamps.filter(l => l && l.on); for (const f of this.fly) if (!f.ghost) lamps.push({ v: f.v, tone: f.tone });
-    return lamps.length ? { lvl: this.lvl, o: this.st.o, seed: this.st.seed, n: lamps.length, lamps, teaAt: this.teaAt, pals: this.pals, ex: this.phase === 'ask' && !this.miss ? this.ex : null } : null;
+    const lamps = this.lamps.filter(l => l && l.on); for (const f of this.fly) if (!f.ghost) lamps.push({ v: f.total || f.v, tone: f.tone });
+    return lamps.length ? { target: this.goal?.id, lvl: this.lvl, o: this.st.o, seed: this.st.seed, n: lamps.length, lamps, teaAt: this.teaAt, pals: this.pals, ex: this.phase === 'ask' && !this.miss ? this.ex : null } : null;
   },
   KEY: 'blymchyk-1-round',
-  keep(h) { try { localStorage.setItem(this.KEY, h ? JSON.stringify({ at: Date.now(), lvl: h.lvl, o: h.o.id, seed: h.seed, lamps: h.lamps.map(l => [l.v, l.tone]), ex: h.ex }) : ''); } catch (e) { /* only for this visit then */ } },
+  keep(h) { try { localStorage.setItem(this.KEY, h ? JSON.stringify({ at: Date.now(), target: h.target, lvl: h.lvl, o: h.o.id, seed: h.seed, lamps: h.lamps.map(l => [l.v, l.tone]), ex: h.ex }) : ''); } catch (e) { /* only for this visit then */ } },
   recall() {
     try {
       const h = JSON.parse(localStorage.getItem(this.KEY) || 'null'), o = h && WORLDS[h.o], e = h && h.ex; if (!o || !(Date.now() - h.at < 16 * 36e5) || !isFinite(h.seed) || !Array.isArray(h.lamps) || !h.lamps.length || h.lamps.length > 7) return null;
-      const lamps = h.lamps.map(l => ({ v: String(l[0]).slice(0, 5), tone: (l[1] | 0) % 5 })); return { lvl: h.lvl, o, seed: h.seed, n: lamps.length, lamps, teaAt: 99, pals: [], ex: e && Array.isArray(e.show) && Array.isArray(e.full) && Array.isArray(e.opts) && Array.isArray(e.good) && e.help ? e : null };
+      const lamps = h.lamps.map(l => ({ v: String(l[0]).slice(0, 5), tone: (l[1] | 0) % 5 })); return { target: h.target, lvl: h.lvl, o, seed: h.seed, n: lamps.length, lamps, teaAt: 99, pals: [], ex: e && Array.isArray(e.show) && Array.isArray(e.full) && Array.isArray(e.opts) && Array.isArray(e.good) && e.help ? e : null };
     } catch (e) { return null; }
   },
   resize() { this.st.size(); Air.set(this.st.o.air); this.stand(); this.layout(); },
@@ -86,7 +93,7 @@ const Play = {
     this.trail = null;
     if (!Help.h && !this.bigDigit && !this.drag && this.goal && (this.phase === 'ask' || this.phase === 'right')) this.drawTrail(c);
     if (this.phase !== 'friend') { Help.draw(c, L.help, dt); this.sum(c); this.answers(c, dt); }
-    for (const f of this.fly) { if (T < f.t) continue; const q = clamp((T - f.t) / f.d), p = st.place(f.i), s = ease(q), x = lerp(f.x, p.x, s), y = lerp(f.y, p.y, s) - Math.sin(q * Math.PI) * H * .13, z = lerp(f.z, 62 * p.s, s) * (1 + .12 * Math.sin(Math.min(1, q * 4) * Math.PI)); shine(c, x, y, z * 1.4, .8); face(c, f.v, x, y, z, f.tone, 1, Math.sin(q * 9) * .1); if (!f.ghost && Math.random() < 30 * dt) Fx.add({ x, y: y + z * .5, vy: 40, vx: (Math.random() - .5) * 30, s: .5, d: .8, b: bit('dot', '#ffdf7a') }); if (q >= 1) { f.done = 1; if (!f.ghost) { this.lamps[f.i] = { v: f.v, tone: f.tone, on: T }; Snd.land(f.i); Fx.burst(x, y, 12, { v: .7 }); } } } this.fly = this.fly.filter(f => !f.done);
+    for (const f of this.fly) { if (T < f.t) continue; const q = clamp((T - f.t) / f.d), p = st.place(f.i), s = ease(q), x = lerp(f.x, p.x, s), y = lerp(f.y, p.y, s) - Math.sin(q * Math.PI) * H * .13, z = lerp(f.z, 62 * p.s, s) * (1 + .12 * Math.sin(Math.min(1, q * 4) * Math.PI)); shine(c, x, y, z * 1.4, .8); face(c, f.v, x, y, z, f.tone, 1, Math.sin(q * 9) * .1); if (!f.ghost && Math.random() < 30 * dt) Fx.add({ x, y: y + z * .5, vy: 40, vx: (Math.random() - .5) * 30, s: .5, d: .8, b: bit('dot', '#ffdf7a') }); if (q >= 1) { f.done = 1; if (!f.ghost) { this.lamps[f.i] = { v: f.total || f.v, tone: f.tone, on: T }; Snd.land(f.i); Fx.burst(x, y, 12, { v: .7 }); } } } this.fly = this.fly.filter(f => !f.done);
     if (this.phase === 'right' && T > this.go) { this.n++; if (this.n < 8) this.ask(); else { this.phase = 'end'; this.endT = T + .45; this.won = 0; Help.close(); } }
     if (this.phase === 'end') { if (!this.won && T > this.endT) { this.won = 1; Snd.win(); Fx.rain(60); Hero.cheer(2.2); } if (T > this.endT + 2) this.wake(); }
     if (this.phase === 'friend') { this.showFriend(c); if (T - this.F.t > 1.2) { Ahead.start(); Ahead.step(); } if (this.out && T - this.out > .62 && scr === this) return go(Play); }
@@ -98,6 +105,7 @@ const Play = {
     const L = this.L, size = clamp(Math.min(H * .045, W * .084), 22, 40);
     const dock = L.low && !L.up;
     const x = dock ? W*.23 : L.up ? W/2 : L.x0 + L.w/2, y = dock ? L.oy : L.ty + L.fs * (L.up ? .68 : .59) + size * .61 + (L.up ? 4 : 1);
+    if (this.st.secrets.some(s=>Math.abs(s.px-x)<3.5*size+25 && Math.abs(s.py-y)<size*.6+18)) return;
     // Leave the poles themselves free for swinging a lit lantern.
     if (!L.up && this.st.posts.some((_, i) => { const p=this.st.place(i); return Math.abs(p.x-x)<3.5*size + p.s*34 && Math.abs(p.y-y)<size*.55+p.s*38; })) return;
     if ((!dock && y + size * .6 > L.top - L.z * .74) || (this.tea && this.tea.x && Math.abs(y-this.tea.y1)<size*1.6 && Math.abs(this.tea.x-x)<size*4.6)) return;
@@ -127,7 +135,7 @@ const Play = {
   help(step) { if (!this.miss) this.aided = 1; if (this.ex.kind === 'pair' && this.sel < 0) this.tip = this.ex.good[0]; Help.open(this.aid(), step || (this.miss > 1 ? 2 : 1)); Snd.lift(); },
   /* the example itself */
   sum(c) {
-    const L = this.L, a = this.phase === 'end' ? 1 - ease((T - this.endT + .4) * 3) : ease((T - this.t0) * 4), fs = L.fs, dy = (1 - ease((T - this.t0) * 4)) * -14, idleT = this.phase === 'ask' && !Help.h ? T - this.touched : 0; let hx = L.hx, hy = L.hy; if (this.phase === 'end') { const q = clamp((T - this.endT + .3) / 2.1), s = Math.sin(q * Math.PI); hx = lerp(L.hx, W / 2, s) + Math.sin(q * TAU) * W * .2; hy = L.hy + s * H * .22 + Math.sin(q * TAU * 2) * H * .06; }
+    const L = this.L, a = this.phase === 'end' ? 1 - ease((T - this.endT + .4) * 3) : 1, fs = L.fs, dy = 0, idleT = this.phase === 'ask' && !Help.h ? T - this.touched : 0; let hx = L.hx, hy = L.hy; if (this.phase === 'end') { const q = clamp((T - this.endT + .3) / 2.1), s = Math.sin(q * Math.PI); hx = lerp(L.hx, W / 2, s) + Math.sin(q * TAU) * W * .2; hy = L.hy + s * H * .22 + Math.sin(q * TAU * 2) * H * .06; }
     if (this.phase === 'end') hy = Math.max(hy, L.hz * .58);
     /* a mistake: he comes a little closer, tilts his head, nods, and they look at the lights together */
     const mt = T - this.missT, kind = this.phase === 'ask' && mt < 2.2 ? ease(mt * 4) * (1 - ease((mt - 1.7) * 2)) : 0, nod = mt > .6 && mt < 1.7 ? Math.sin((mt - .6) / 1.1 * TAU * 2) : 0, B = Help.box, sees = Help.h && B && Help.rest() < 0; if (kind) { hx += kind * L.hz * .05; hy += kind * L.hz * (.03 + .03 * nod); }
@@ -186,10 +194,19 @@ const Play = {
       const o = p.o; if (this.phase !== 'ask' || T - this.t0 < .25 || o.off) return; const drop = d && d.o === o && (p.y < L.top - L.z * .95 || this.tk.some(q => q.hole && Math.hypot(p.x - q.x, p.y - L.ty) < L.fs * .95));
       if (drop || Math.abs(p.x - o.cx) < o.cz * .8 && Math.abs(p.y - o.cy) < o.cz) this.choose(o); return;
     }
+    const star = this.st.star;
+    if (star && !p.far && Math.hypot(p.x-star.px,p.y-star.py)<23) {
+      this.st.touch(p.x,p.y); return;
+    }
     if (p.h) { if (Math.hypot(p.x - L.bx, p.y - L.by) < 60) { if (Help.h) Help.close(); else this.help(); } return; } if (p.far) return;
     if (this.phase === 'friend') { const f = this.F; if (Math.hypot(p.x - W / 2, p.y - f.y) < f.z * .48) { f.hop = T; Snd.giggle(.85); Fx.burst(p.x, p.y, 8, { k: 'heart', col: '#ff9ac0' }); return; } if (!this.swing(p)) this.st.touch(p.x, p.y); return; }
     const inP = Help.h && Help.box && p.x > Help.box[0] && p.x < Help.box[0] + Help.box[2] && p.y > Help.box[1] && p.y < Help.box[1] + Help.box[3]; if (inP) { Help.again(); Snd.tap(); return; }
     if (this.phase === 'ask' && Math.hypot(p.x - L.hx, p.y - L.hy) < L.hz * .52) { if (Help.h) Help.close(); else this.help(); Hero.tickT = T - .1; return; }
+    const under = this.st.spot(p.x,p.y);
+    if (under && Math.hypot(p.x-under.px,p.y-under.py)<Math.max(18,58*under.pk)
+        && Math.abs(p.y-L.ty)>L.fs*.64) {
+      this.st.touch(p.x,p.y); return;
+    }
     const tr = this.trail;
     if (tr && this.phase === 'ask' && Math.abs(p.x-tr.x)<tr.size*3.55 && Math.abs(p.y-tr.y)<Math.max(20,tr.size*.56)) {
       this.peekT=T; Snd.lift(); Fx.burst(tr.x+tr.size*2.88,tr.y,5,{k:'heart',col:'#ff9ac0'}); return;
@@ -197,7 +214,7 @@ const Play = {
     const t = this.tea; if (t && t.x && Math.hypot(p.x - t.x, p.y - t.y1) < 60) { if (!t.poured) { t.poured = T; Snd.magic(); found('chainyk'); } return; }
     if (this.phase === 'ask') {
       const h = this.tk.find(q => q.hole && Math.abs(p.x - q.x) < q.w * .6 && Math.abs(p.y - L.ty) < L.fs * .7); if (h) { if (this.own && this.typed) { this.typed = ''; Snd.tap(); } else if (this.sel >= 0 && h === this.tk.find(q => q.hole)) { this.sel = -1; Snd.tap(); } else if (!Help.h) this.help(); else { Help.again(); Snd.tap(); } return; }
-      const g = this.digits.find(d => Math.abs(p.x - d.x) < d.w / 2 + 2 && Math.abs(p.y - L.ty) < L.fs * .6); if (g && PICS['dg_' + g.d]) { if (!this.bigDigit) { this.bigDigit = { d: g, q: g.q, t: T }; Snd.magic(); Fx.burst(g.x, L.ty, 8, { v: .8 }); found('dg_' + g.d); } return; }
+      const g = this.digits.find(d => Math.abs(p.x - d.x) < d.w / 2 + 2 && Math.abs(p.y - L.ty) < L.fs * .6); if (g && PICS['dg_' + g.d]) { if (this.bigDigit?.d !== g) { this.bigDigit = { d: g, q: g.q, t: T }; Snd.magic(); Fx.burst(g.x, L.ty, 8, { v: .8 }); found('dg_' + g.d); } return; }
     }
     for (const q of this.pals) { const l = q.z && this.lamps[q.at]; if (l && l.on && Math.hypot(p.x - q.x, p.y - q.y + q.z * .44) < q.z * .45) { q.hop = T; Snd.giggle(1.2); return; } }
     if (this.swing(p) || this.st.touch(p.x, p.y)) return; const inRow = Math.abs(p.y - L.ty) < L.fs * .75 && p.x > L.x0 - 20 && p.x < L.x0 + L.w + 20; if (!inRow && p.y < L.ty + L.fs * .6 && this.st.moon) this.st.dot(p.x, p.y);
@@ -226,7 +243,9 @@ const Play = {
   },
   yes(a, own) {
     this.mark(this.miss === 0); this.phase = 'right'; this.fillT = T; this.filled = own ? [own] : a.map(i => this.o[i].v); this.sel = -1; const show = this.miss > 0 && Help.h; if (show) Help.finish(); else Help.close(); Snd.good(this.n); Hero.cheer(); const L = this.L, h0 = this.tk.find(q => q.hole); this.tk.forEach(q => { if (q.hole) Fx.burst(q.x, L.ty, 9, { v: .8 }); });
-    if (own) this.fly.push({ i: this.n, v: own, tone: this.tone % 5, x: h0.x, y: L.ty, z: L.fs * .8, t: T + .35, d: .95 }); else a.forEach((i, k) => { const o = this.o[i]; o.gone = 1; this.fly.push({ i: this.n, v: o.v, tone: o.tone, x: o.cx + o.dx, y: o.cy + o.dy, z: o.cz, t: T + .22 + k * .12, d: .95, ghost: k > 0 }); }); this.go = T + (show ? 3 : 1.55);
+    // Two summands fly to one post. Land their sum with the second lantern.
+    const total = a.length===2 ? String(Number(this.filled[0])+Number(this.filled[1])) : null;
+    if (own) this.fly.push({ i: this.n, v: own, tone: this.tone % 5, x: h0.x, y: L.ty, z: L.fs * .8, t: T + .35, d: .95 }); else a.forEach((i, k) => { const o = this.o[i]; o.gone = 1; this.fly.push({ i: this.n, v: o.v, tone: o.tone, x: o.cx + o.dx, y: o.cy + o.dy, z: o.cz, t: T + .22 + k * .12, d: .95, total, ghost: k < a.length-1 }); }); this.go = T + (show ? 3 : 1.55);
   },
   no(o) { o.off = 1; o.wob = T; this.miss++; this.missT = T; this.mark(false); Snd.bad(); Fx.smoke(o.cx + o.dx, o.cy + o.dy - this.L.z * .5); Help.open(this.aid(), Math.min(2, this.miss)); },
   kettle(c, dt) { const t = this.tea; if (!t || T < t.t) return; const q = (T - t.t) / 15, z = clamp(H * .16, 62, 120); if (q > 1) { this.tea = null; return; } const pour = t.poured && T - t.poured < 2.2, x = t.x = -z + (W + 2 * z) * q, y = t.y1 = t.y + Math.sin(T * 1.6) * 12; put(c, pic('x_tea', z, 'full'), x, y, 1, pour ? .5 : Math.sin(T * 2) * .08); if (pour && Math.random() < 42 * dt) Fx.add({ x: x + z * .42, y: y + z * .12, vx: 40 + Math.random() * 50, vy: 0, g: 260, vr: 4, s: .7, d: 1.6, b: bit(pick(['star', 'heart']), pick(COLS)) }); },
@@ -240,17 +259,20 @@ const Play = {
   },
   wake() {
     const F = Store.d.f, p = this.goal || this.chooseFriend(), isNew = p && !F[p.id]; if (p) F[p.id] = (F[p.id] | 0) + 1; Store.d.n++; this.next = null;
-    try { if (Sums.done(Store.d.m, this.lvl)) { const a = Sums.after(this.lvl); if (a && a !== this.lvl) this.next = Sums.LEVELS.find(l => l.id === (a.id || a)); } } catch (e) { console.error(e); } if (this.next) Store.d.lvl = this.next.id; Store.save(); this.phase = 'friend'; this.keep(null); this.out = 0; this.F = { p, isNew, t: T, hop: -9 }; Snd.friend(); this.last();
+    if (isNew && friends().every(p=>F[p.id]) && allSecrets()) Book.finale = true;
+    try { if (Sums.done(Store.d.m, this.lvl)) { const a = Sums.after(this.lvl); if (a && a !== this.lvl) this.next = Sums.LEVELS.find(l => l.id === (a.id || a)); } } catch (e) { console.error(e); } Store.save(); this.phase = 'friend'; this.keep(null); this.out = 0; this.F = { p, isNew, t: T, hop: -9 }; Snd.friend(); this.last();
   },
   last() {
     const L = this.L, F = this.F, r = F.r = clamp(Math.min(W, H) * .085, 30, 48), low = L.low, by = low ? H - 10 - r : H - Math.max(14, H * .035) - r; F.np = clamp(Math.min(W * .1, H * .075), 26, 54);
     if (low) { F.z = H * .5; F.y = H * .46; F.ty = 26; const nw = wide((F.p || {}).name || '', F.np), more = this.next ? r * 2 + 20 : 0, all = nw + 24 + 2 * r + more, x = (W - all) / 2; F.nx = x + nw / 2; F.ny = by; F.b = [{ x: x + nw + 24 + r, y: by }]; if (this.next) F.b.push({ x: x + nw + 24 + 3 * r + 20, y: by }); }
     else { F.z = Math.min(W * .78, H * .5); F.y = (by - r * 1.2 - F.np * 1.6) * .54 + L.r * .6; F.ty = Math.max(EDGE + L.r, F.y - F.z * .5 - F.np * .55); F.nx = W / 2; F.ny = by - r - F.np * .95; F.b = [{ x: this.next ? W / 2 - r * 1.7 : W / 2, y: by }]; if (this.next) F.b.push({ x: W / 2 + r * 1.7, y: by }); }
+    const left = secretIds.filter(id=>!Store.d.s[id]).length;
+    F.nearly=left>0 && left<=3;
     const early = () => T - F.t < 1.1; this.btns = this.btns.filter(b => b.id === 'x'); this.btns.push({id:'album',x:W-EDGE-30,y:EDGE+30,r:34,tap:()=>{
       if (this.out) return;
-      Snd.page(); Book.tab=0; go(Book);
+      Snd.page(); Book.tab=F.nearly ? 1 : 0; Book.seek=F.nearly; go(Book);
     }});
-    this.btns.push({ id: 'next', x: F.b[0].x, y: by, r: r + 8, tap: () => { if (early()) return; if (this.out || !F.isNew) return go(Play); Snd.tap(); this.out = T; } }); if (this.next) this.btns.push({ id: 'lvl', x: F.b[1].x, y: by, r: r + 8, tap: () => { if (early()) return; Snd.good(3); this.lvl = this.next.id; go(Play); } });
+    this.btns.push({ id: 'next', x: F.b[0].x, y: by, r: r + 8, tap: () => { if (early()) return; if (this.out || !F.isNew) return go(Play); Snd.tap(); this.out = T; } }); if (this.next) this.btns.push({ id: 'lvl', x: F.b[1].x, y: by, r: r + 8, tap: () => { if (early()) return; Snd.good(3); Store.d.lvl = this.lvl = this.next.id; Store.save(); go(Play); } });
   },
   showFriend(c) {
     const F = this.F, t = T - F.t, a = back(t * 1.7), L = this.L, foot = F.y + F.z * .44, veil = ease(t * 3) * (.5 - .16 * ease((t - 3) / 2)); c.save(); c.globalAlpha = veil; c.fillStyle = '#1b1150'; c.fillRect(0, 0, W, H); c.globalAlpha = ease(t * 2) * .4 * (this.out ? 1 - ease((T - this.out) * 3) : 1); c.translate(W / 2, F.y); c.rotate(T * .12); const g = c.createRadialGradient(0, 0, F.z * .3, 0, 0, F.z * .95); g.addColorStop(0, '#fff0b8'); g.addColorStop(1, 'rgba(255,240,184,0)'); c.fillStyle = g; for (let i = 0; i < 12; i++) { const q = i / 12 * TAU; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, F.z * .95, q, q + .2); c.fill(); } c.restore(); shine(c, W / 2, F.y, F.z * .85, .55 * ease(t * 2)); if (F.isNew && t < 1.6 && Math.random() < 18 * DT) Fx.burst(W / 2 + (Math.random() - .5) * F.z * 1.2, F.y + (Math.random() - .5) * F.z, 6);
@@ -258,7 +280,34 @@ const Play = {
     put(c, made('cloud|' + Math.round(F.z), F.z * 1.7, F.z * .3, g => { const w = F.z * 1.7, h = F.z * .3; g.translate(w / 2, h * .5); for (const [x, y, rx, ry, al] of [[0, 0, .5, .46, .5], [-.2, .06, .24, .3, .45], [.2, .06, .24, .3, .45], [0, -.05, .3, .26, .7]]) { g.save(); g.translate(x * w, y * h); g.scale(rx * w, ry * h); const q = g.createRadialGradient(0, 0, 0, 0, 0, 1); q.addColorStop(0, `rgba(255,244,214,${al})`); q.addColorStop(.6, `rgba(255,232,190,${al * .5})`); q.addColorStop(1, 'rgba(255,226,180,0)'); g.fillStyle = q; g.beginPath(); g.arc(0, 0, 1, 0, TAU); g.fill(); g.restore(); } }), W / 2, foot, clamp(a));
     const o = this.out ? ease((T - this.out) / .55) : 0, bx = W - EDGE - 30, by = EDGE + 30;
     if (F.p) { const j = Math.max(0, 1 - (T - F.hop) * 1.7), z = F.z, X = lerp(W / 2, bx, o), y = lerp(F.y - Math.abs(Math.sin(j * 9)) * j * F.z * .12, by, o) - Math.sin(o * Math.PI) * H * .06, sz = a * lerp(1, 44 / z, o), rot = Math.sin(T * 1.3) * .02 + o * .6; bookIcon(c, bx, by, pressed === 'album' ? 25 : 28, Object.keys(Store.d.f).filter(k=>PICS[k]).length); if (o < .97) { put(c, pic(F.p.id, z), X, y, sz, rot); c.save(); c.translate(X, y); c.rotate(rot); c.scale(sz * z / 1000, sz * z / 1000); c.translate(-500, -500); if (a > .1) drawEyes(c, F.p, { blink: T % 3.7 < .15 || j > .4 ? 1 : 0, x: Math.sin(T * .7) * .5 }); c.restore(); } if (!this.out) say(c, F.p.name, F.nx, F.ny, F.np, 'big', a); }
+    if (!this.out && F.nearly) {
+      const x=bx-23, y=by-21;
+      shine(c,x,y,28,.5+.22*Math.sin(4*T));
+      Book.mystery(c,x,y,25+2*Math.sin(4*T));
+      if (t>3 && t%6<2) Book.finger(c,bx,by,140,t%1);
+    }
+    if (Book.finale && !this.out) {
+      Parade.crown(c,bx,by-25,29);
+      if (t>3) Book.finger(c,bx,by,clamp(.46*W,120,200),t%1);
+    }
     const hz = F.z * (L.up ? .34 : .42), hx = Math.max(EDGE + hz * .4, W / 2 - .64 * F.z); Hero.draw(c, hx, foot + F.z * .03 - hz * .42, hz, { look: [W / 2, F.y] });                         // in front, so that no tail or wing hides him
-    if (F.isNew && !this.out) say(c, 'новий друг!', W / 2, F.ty, Math.min(F.np * (L.low ? .8 : .72), (W-152)*100/wide('новий друг!',100)), 'gold', back((t - .3) * 2) * (1 + .03 * Math.sin(T * 5))); const k = back((t - .8) * 2.6); if (k > 0) { const b = F.b[0]; shine(c, b.x, b.y, F.r * 1.7, .3 + .15 * Math.sin(T * 4)); c.save(); c.translate(b.x, b.y); c.scale(k, k); disc(c, 0, 0, F.r, 'next', { id: 'next' }); c.restore(); if (this.next) { const q = F.b[1], z = F.r * 1.75, i = Sums.LEVELS.indexOf(this.next); shine(c, q.x, q.y, z, .5); face(c, SIGN[this.next.id] || '', q.x, q.y, z * k, i, .6); } }
+    if (F.isNew && !this.out) {
+      const n = friends().filter(p => Store.d.f[p.id]).length, total = friends().length;
+      const txt = (n === total ? 'Усі друзі! ' : 'Новий друг! ') + n + '/' + total;
+      const size = Math.min(F.np * (L.low ? .8 : .72), (W-160)*100/wide(txt,100));
+      say(c, txt, W/2, F.ty, size, 'gold', back((t-.3)*2));
+      if(n === total) {
+        for (const dir of [-1,1]) put(c,bit('star','#ffd75e'), W/2+dir*F.z*.46,F.y-F.z*.32,1.45+.1*Math.sin(3*T), dir*.2);
+        shine(c, bx, by, 46, .25+.15*Math.sin(T*4));
+      }
+    } const k = back((t - .8) * 2.6); if (k > 0) { const b = F.b[0]; shine(c, b.x, b.y, F.r * 1.7, .3 + .15 * Math.sin(T * 4)); c.save(); c.translate(b.x, b.y); c.scale(k, k); disc(c, 0, 0, F.r, 'next', { id: 'next' }); c.restore(); if (this.next) { const q = F.b[1], z = F.r * 1.75, i = Sums.LEVELS.indexOf(this.next); shine(c, q.x, q.y, z, .5); face(c, SIGN[this.next.id] || '', q.x, q.y, z * k, i, .6);
+      if (i<3 && k>.85) {
+        const px=F.r*.51;
+        for (const [x,id] of [[b.x,this.lvl],[q.x,this.next.id]]) {
+          const y=q.y+F.r*.74;
+          panel(c,x-F.r*.94,y-px*.68,F.r*1.88,px*1.36,px*.65,INK);
+          say(c,'0…'+id.slice(1),x,y,px,'pale');
+        }
+      } } }
   },
 };

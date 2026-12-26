@@ -4086,7 +4086,8 @@ const Ahead = {
   },
   /* the prepared landscape, or a new one at once */
   take() {
-    const j = this.j; if (j && !j.bad && j.v.made === view().made) { try { this.step(1e9); this.j = null; seenWorld(j.o.id); return new Stage(j.o, j.seed, j); } catch (e) { console.error(e); this.j = j; } }
+    const j = this.j, full = j?.o && friends(j.o.id).every(p => Store.d.f[p.id]);
+    if (j && !j.bad && !(full && friends().some(p => !Store.d.f[p.id])) && j.v.made === view().made) { try { this.step(1e9); this.j = null; seenWorld(j.o.id); return new Stage(j.o, j.seed, j); } catch (e) { console.error(e); this.j = j; } }
     this.drop(); return new Stage(nextWorld(), Math.floor(Math.random() * 2e9));
   },
   drop() { if (this.j) free(this.j.c); this.j = null; },
@@ -4111,9 +4112,35 @@ class Stage {
     if (this.dirty) this.bake(); c.drawImage(this.base, 0, 0, W, H); const lit = Math.max(this.all, this.light.reduce((a, b) => a + b, 0) / 9);
     if (this.z !== undefined) this.o.z = this.z;                                                  // the book or the next landscape may have painted this one elsewhere
     if (this.o.live && !this.still) { c.save(); c.translate(0, this.oy); c.scale(this.k, this.k); c.globalAlpha = .45 + .55 * lit; try { this.o.live(c, this.w, 1000, T); } catch (e) { console.error(e); this.still = 1; } c.restore(); }
-    for (const s of this.secrets) { if (s.bad) continue; c.save(); c.translate(s.px, s.py); c.scale(s.pk, s.pk); try { if (this.act && this.act.s === s) { const q = (T - this.act.t) * 1000 / (s.ms || 2600); if (q >= 1) { this.act = null; s.idle(c, T); } else s.act(c, q); } else s.idle(c, T); } catch (e) { console.error(e); s.bad = 1; } c.restore(); }
+    for (const s of this.secrets) {
+      if (s.bad) continue;
+      c.save(); c.translate(s.px,s.py); c.scale(s.pk,s.pk);
+      try {
+        const q = (T - s.started)*1000/(s.ms || 2600);
+        if (q<1) s.act(c,q);
+        else {
+          if (this.act?.s===s) this.act=null;
+          s.idle(c,T);
+        }
+      } catch(e) { console.error(e); s.bad=true; }
+      c.restore();
+      if (!Store.d.s[s.id] && scr===Play && !Help.h && Play.phase==='ask') {
+        const phase=(T-this.t0-(s.id.endsWith('1')?3:5.5))%11;
+        if (phase>0 && phase<1.55) {
+          const a=Math.sin(phase/1.55*Math.PI);
+          shine(c,s.px,s.py,Math.max(35,105*s.pk),a*.36);
+          put(c,bit('star','#ffdd7e'),s.px,s.py-40*s.pk,a*.85,phase*1.8);
+        }
+      }
+      // A second discovery may arrive before the first animation ends.
+      const age=T-s.started;
+      if (age>=0 && age<1.6) {
+        const x=clamp(s.px,18,W-18), y=Math.max(24,s.py-65*s.pk-18-age*8);
+        put(c,bit('star','#ffda5c'),x,y,1.12*back(age*5)*clamp(3.2-age*2),-.12);
+      }
+    }
     if (this.moon) { this.drawMoon(c); this.sky(c, dt); }
-    this.own.forEach((s, i) => { if (i) { const q = this.own[i - 1]; c.strokeStyle = `rgba(255,240,190,${s.done ? .9 : .4})`; c.lineWidth = 1.6; c.beginPath(); c.moveTo(q.x, q.y); c.lineTo(s.x, s.y); c.stroke(); } }); this.own.forEach(s => { shine(c, s.x, s.y, 20, .7 + .3 * Math.sin(T * 3 + s.x)); put(c, bit('star', '#fff1b8'), s.x, s.y, .75 * back((T - s.t) * 3)); }); if (this.own.length && T - this.own[this.own.length - 1].t > 9) this.own = [];
+    this.own.forEach((s, i) => { if (i) { const q = this.own[i - 1]; c.strokeStyle = `rgba(255,240,190,${s.done ? .9 : .4})`; c.lineWidth = 1.6; c.beginPath(); c.moveTo(q.x, q.y); c.lineTo(s.x, s.y); c.stroke(); } }); this.own.forEach(s => { shine(c, s.x, s.y, 20, .7 + .3 * Math.sin(T * 3 + s.x)); put(c, bit('star', '#fff1b8'), s.x, s.y, .75 * back((T - s.t) * 3)); }); if (this.own.length && (this.own[0].done || Home.follow!=='suziria') && T - this.own[this.own.length - 1].t > 9) this.own = [];
   }
   poles(c) { this.posts.forEach((p, i) => { const s = made('pole|' + Math.round(p.s * 100), 170 * p.s, 200 * p.s, g => { g.translate(85 * p.s, 180 * p.s); g.scale(p.s, p.s); pole(g); }); c.drawImage(s.c, p.x - 85 * p.s, p.y - 180 * p.s, s.w, s.h); }); }
   drawMoon(c) {
@@ -4122,21 +4149,36 @@ class Stage {
       g.translate(r * 1.1, r * 1.1); const q = g.createRadialGradient(-r * .3, -r * .35, r * .1, 0, 0, r); q.addColorStop(0, '#fffbe6'); q.addColorStop(1, '#ffe2a0'); g.fillStyle = q; g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill(); g.fillStyle = 'rgba(214,160,90,.26)'; for (const [a, b, d] of [[.55, -.4, .17], [-.62, .36, .13], [.3, .66, .12], [-.12, -.74, .1], [.72, .22, .08]]) { g.beginPath(); g.arc(a * r, b * r, d * r, 0, TAU); g.fill(); }
       g.beginPath(); const side = up ? -1 : 1; g.arc(0, 0, r * 1.02, -Math.PI / 2, Math.PI / 2, side < 0); const k = Math.cos(day * TAU); g.ellipse(0, 0, Math.abs(k) * r * 1.02, r * 1.02, 0, Math.PI / 2, -Math.PI / 2, (k > 0) === (side < 0)); g.closePath(); g.fillStyle = `rgba(58,48,128,${.62 - .2 * f})`; g.fill();   // the part the sun does not reach tonight
     });
+    if (this.moonN && !nap && !Store.d.s.misyats) progressStars(c,x,y+r+11,this.moonN,12);
     const rock = awake ? Math.sin(T * 9) * .1 * (1 - (T - this.moonTap) / 3) : Math.sin(T * .6) * .03; put(c, m, x, y, 1, rock);
     c.save(); c.translate(x, y); c.rotate(rock); c.scale(r, r); c.strokeStyle = '#7a4a4a'; c.fillStyle = '#7a4a4a'; c.lineCap = 'round'; c.lineWidth = .075;
     if (awake && !nap) { for (const s of [-1, 1]) { c.beginPath(); c.ellipse(s * .3, -.08, .09, .13, 0, 0, TAU); c.fill(); } c.beginPath(); c.arc(0, .2, .24, .25, Math.PI - .25); c.stroke(); } else { for (const s of [-1, 1]) { c.beginPath(); c.arc(s * .3, -.12, .13, .3, Math.PI - .3); c.stroke(); } c.beginPath(); c.arc(0, .2, .13, .35, Math.PI - .35); c.stroke(); } c.fillStyle = 'rgba(255,130,120,.4)'; for (const s of [-1, 1]) { c.beginPath(); c.ellipse(s * .52, .16, .14, .09, 0, 0, TAU); c.fill(); }
     c.restore(); if (nap) { cap(c, x - r * .08, y - r * .62, r * 1.25, -.18 + rock); const q = T % 2.4 / 2.4; c.globalAlpha = Math.sin(q * Math.PI); say(c, 'з', x - r * (1 + q * .6), y + r * (.4 - q * .9), r * (.5 + q * .4), 'pale'); c.globalAlpha = 1; }
   }
   sky(c, dt) {
-    if (!this.star && T > this.nextStar) this.star = { x: W * (.15 + Math.random() * .4), y: H * (.04 + Math.random() * .1), t: T, d: 2.1 }; const s = this.star; if (!s) return; const q = (T - s.t) / s.d; if (q >= 1) { this.star = null; this.nextStar = T + 16 + Math.random() * 26; return; }
-    s.px = s.x + q * W * .42; s.py = s.y + q * H * .17; c.save(); const a = Math.sin(q * Math.PI), g = c.createLinearGradient(s.px, s.py, s.px - W * .16, s.py - H * .065); g.addColorStop(0, `rgba(255,246,205,${a})`); g.addColorStop(1, 'rgba(255,246,205,0)'); c.strokeStyle = g; c.lineWidth = 4; c.lineCap = 'round'; c.beginPath(); c.moveTo(s.px, s.py); c.lineTo(s.px - W * .16, s.py - H * .065); c.stroke(); c.globalAlpha = a; shine(c, s.px, s.py, 26, a); put(c, bit('star', '#fff3c0'), s.px, s.py, 1, T * 4); c.restore();
+    if (!this.star && T > this.nextStar) this.star = { x: W*.22, y: H*.105, t: T, d: this.chasing ? 4.6 : 2.8 }; const s = this.star; if (!s) return; const q = (T - s.t) / s.d; if (q >= 1) { this.star = null; this.nextStar = T + (this.chasing ? .8 : 16 + Math.random() * 26); return; }
+    s.px = s.x + q * W * .42; s.py = s.y + q * H * .17; c.save(); const a = Math.sin(q * Math.PI), g = c.createLinearGradient(s.px, s.py, s.px - W * .16, s.py - H * .065); g.addColorStop(0, `rgba(255,246,205,${a})`); g.addColorStop(1, 'rgba(255,246,205,0)'); c.strokeStyle = g; c.lineWidth = 4; c.lineCap = 'round'; c.beginPath(); c.moveTo(s.px, s.py); c.lineTo(s.px - W * .16, s.py - H * .065); c.stroke(); c.globalAlpha = a; shine(c, s.px, s.py, 26, a); put(c, bit('star', '#fff3c0'), s.px, s.py, this.chasing ? 1.7 : 1.25, T * 2); c.restore();
   }
   /* a finger on the landscape; true if something answered */
   touch(x, y) {
     const s0 = this.star; if (s0 && Math.hypot(x - s0.px, y - s0.py) < 62) { this.star = null; this.nextStar = T + 25; Fx.burst(x, y, 22); Fx.rain(40, 'star'); Snd.magic(); found('zirka'); return true; }
     const m = this.moon; if (m && Math.hypot(x - m.x, y - m.y) < m.r + 14) { this.moonTap = T; this.moonN++; if (this.moonN === 5) { Snd.yawn(); found('misyats'); } else Snd.kal(this.moonN + 2); return true; }
-    for (const s of this.secrets) if (!s.bad && !this.act && Math.hypot(x - s.px, y - s.py) < Math.max(34, 85 * s.pk)) { this.act = { s, t: T }; Snd.magic(); Fx.burst(x, y, 7, { v: .6 }); found(s.id); return true; }
+    const target = this.spot(x,y);
+    if (target) {
+      if (T-target.started<.32) return true;
+      target.started=T; this.act={s:target,t:T};
+      Snd.magic(); Fx.burst(x,y,7,{v:.6}); found(target.id);
+      return true;
+    }
     return false;
+  }
+  spot(x,y) {
+    let best, radius = Infinity;
+    for (const s of this.secrets) {
+      const d = Math.hypot(x-s.px,y-s.py);
+      if (!s.bad && d<Math.max(36,85*s.pk) && d<radius) { best=s; radius=d; }
+    }
+    return best;
   }
   /* a star of her own in the empty sky; five of them make a constellation */
   dot(x, y) { if (this.own.length && this.own[0].done) this.own = []; this.own.push({ x, y, t: T }); Snd.kal(this.own.length * 2); Fx.burst(x, y, 5, { v: .4, g: 60, s: .7 }); if (this.own.length === 5) { this.own.forEach(s => { s.done = 1; Fx.burst(s.x, s.y, 5, { v: .5, g: 40 }); }); Snd.magic(); found('suziria'); } }
@@ -4163,15 +4205,22 @@ const Hero = {
     c.save(); c.translate(-z / 2, -z / 2); c.scale(z / 1000, z / 1000); drawEyes(c, PICS[id].eyes ? PICS[id] : p, { x: l[0], y: l[1], blink: tk < .7 || sn ? 1 : bl }); c.restore();
     const e = p.eyes || []; if (late && e.length > 1) { const ex = (e[0].x + e[1].x) / 2, ey = Math.min(e[0].y, e[1].y), er = Math.max(e[0].r, e[1].r); cap(c, (ex + (p.cap ? p.cap[0] : 0) - 500) / 1000 * z, (ey - er * (p.cap ? p.cap[1] : 2.75) - 500) / 1000 * z, z * .29, -.06); } c.restore();
   },
-  tickle(x, y) { if (T - this.tickT > 2) this.tick = 0; this.tickT = T; this.tick++; if (this.tick % 5 === 0) { this.sneeze = T; Snd.sneeze(); setTimeout(() => { Fx.burst(x, y, 26, { v: 1.3 }); this.hue = (this.hue + 1) % 5; }, 340); found('loskit'); } else { Snd.giggle(1 + this.tick * .05); Fx.burst(x, y, 5, { k: 'heart', col: '#ff9ac0', v: .6, g: 40 }); } },
+  tickle(x, y) { if (T - this.tickT > 8) this.tick = 0; this.tickT = T; this.tick++; if (this.tick % 5 === 0) { this.sneeze = T; Snd.sneeze(); setTimeout(() => { Fx.burst(x, y, 26, { v: 1.3 }); this.hue = (this.hue + 1) % 5; }, 340); found('loskit'); } else { Snd.giggle(1 + this.tick * .05); Fx.burst(x, y, 5, { k: 'heart', col: '#ff9ac0', v: .6, g: 40 }); } },
 };
 const night = () => { const h = new Date().getHours(); return h >= 20 || h < 6; }, feast = () => { const d = new Date(), m = d.getMonth(), a = d.getDate(); return (m === 11 && a > 18) || (m === 0 && a < 9); };
 
 /* --- secrets: found ones are shown in the book --- */
 const SECRETS = [['loskit', 'лоскіт'], ['misyats', 'сонний місяць'], ['zirka', 'зірка впала'], ['suziria', 'сузір’я'], ['melodiia', 'мелодія'], ['chainyk', 'летючий чайник']];
+function progressStars(c,x,y,n,gap) {
+  panel(c,x-2.7*gap,y-.62*gap,5.4*gap,1.24*gap,.62*gap,'rgba(32,17,84,.84)');
+  for(let i=0;i<5;i++) put(c, bit('star',i<n?'#ffe575':'#9482c6'),x+(i-2)*gap,y,gap/23);
+}
+function secretScore() { return secretIds.reduce((n,id) => n+Number(!!Store.d.s[id]),0)+'/'+secretIds.length; }
+function allSecrets() { return secretIds.every(id=>Store.d.s[id]); }
 const Note = { t: -9, s: '' };
-function found(id) { if (Store.secret(id)) { Note.t = T; Note.s = 'Секрет! +1'; setTimeout(() => Snd.friend(), 500); } }
-function drawNote(c) { const q = (T - Note.t) / 2.2; if (q < 0 || q > 1) return; const a = q < .12 ? back(q / .12) : q > .85 ? (1 - q) / .15 : 1, r = scr.noteR || clamp(H * .045, 17, 28), px = Math.min(r, 28), ww = wide(Note.s, px) + px * 1.6, w = Math.max(ww + px * 1.5, scr === Home && Home.book ? Home.book.w : 0), x = W / 2, y = scr.noteY ? scr.noteY(r) : Math.max(px * 1.3, H * .045); c.save(); c.globalAlpha = clamp(a); c.translate(x, y); c.scale(a, a); panel(c, -w / 2, -r, w, r * 2, r, '#fff4cf'); put(c, bit('star', '#ffb938'), -ww / 2 + px * .5, 0, px / 15, T * 2); say(c, Note.s, px * .8, 0, px, 'ink'); c.restore(); }
+function found(id) { if (Store.secret(id)) { Note.add = T-Note.t < 1.6 ? Note.add+1 : 1; Note.t=T; Note.s = '+'+Note.add+'   ' + secretScore(); Note.id=id;
+    if (allSecrets()) { Book.finale=friends().every(p=>Store.d.f[p.id]); Fx.rain(60,'star'); Snd.win(); } setTimeout(() => Snd.friend(), 500); } }
+function drawNote(c) { if(scr === Book || (scr === Hunt && Hunt.won)) return; const q = (T - Note.t) / 2.2; if (q < 0 || q > 1) return; const a = q < .12 ? back(q / .12) : q > .85 ? (1 - q) / .15 : 1, r = scr.noteR || clamp(H * .045, 17, 28), px = Math.min(r, 28), ww = wide(Note.s, px) + px * 1.6, w = Math.max(ww + px * 1.5, scr === Home && Home.book ? Home.book.w : 0), x = W / 2, y = scr.noteY ? scr.noteY(r) : Math.max(px * 1.3, H * .045); c.save(); c.globalAlpha = clamp(a); c.translate(x, y); c.scale(a, a); panel(c, -w / 2, -r, w, r * 2, r, '#fff4cf'); put(c, bit('star', '#ffb938'), -ww / 2 + px * .5, 0, px / 15, T * 2); say(c, Note.s, px * .8, 0, px, 'ink'); c.restore(); }
 
 /* The example shown with little lights, as a short calm film: one action, a pause, a partial result.
    h = {t, a, b, ...} comes from the example. Step 1 plays the film up to `half` and leaves the last thought to the child, after a miss we continue to `guided`, then step 2 plays it to the end. */
@@ -4459,28 +4508,59 @@ const Home = {
       this.st?.free(); this.st = new Stage(WORLDS.lis, Math.floor(Math.random()*2e9));
       for (const i of [1,4,6]) this.st.light[i] = .85;
     }
-    if (!this.st) { this.st = new Stage(nextWorld(1), Math.floor(Math.random() * 2e9)); for (const i of [1, 4, 6]) this.st.light[i] = .85; } else { if (this.st.made !== `${W} ${H} ${DPR}`) this.st.size(); Air.set(this.st.o.air); } this.t0 = T; this.lt = []; this.layout(); },
+    if (!this.st) { this.st = new Stage(nextWorld(1), Math.floor(Math.random() * 2e9)); for (const i of [1, 4, 6]) this.st.light[i] = .85; } else { if (this.st.made !== `${W} ${H} ${DPR}`) this.st.size(); Air.set(this.st.o.air); } this.t0 = T; this.lt = []; this.kept = Play.hold || Play.recall(); this.layout();
+    this.st.chasing = this.follow === 'zirka';
+    if (this.st.chasing) { this.st.star = null; this.st.nextStar = T+.55; } },
   resize() { this.st.size(); Air.set(this.st.o.air); this.layout(); },
-  leave() { this.follow = null; },
+  leave() { this.st.chasing = false; this.follow = null; },
   showClue(c) {
-    const id=this.follow, L=this.L, m=this.st.moon, age=T-this.t0;
-    if (!id || Store.d.s[id] || age>15) return;
+    this.guide=null;
+    const L=this.L, m=this.st.moon, age=T-this.t0;
+    const id = this.follow || (this.lt.some(Boolean) ? 'melodiia' :
+      Hero.tick%5 && T-Hero.tickT<8 ? 'loskit' :
+      this.st.own.length ? 'suziria' : null);
+    if (!id || Store.d.s[id]) return;
     const z=clamp(Math.min(W,H)*.54,125,210);
     if (id==='melodiia') {
       for (const q of L.chars) put(c,bit('star', this.lt[q.i] ? '#66f5c1' : '#ffe497'),q.x,L.ty-L.title*.5,L.title/110);
       const q=L.chars.find(q=>!this.lt[q.i]);
-      if(q) Book.finger(c,q.x,L.ty,z,age%1);
+      if(q) {
+        this.guide={id,x:q.x,y:L.ty,q,r:clamp(q.w*.46,11,26)};
+        Book.finger(c,q.x,L.ty,z,age%1);
+      }
     } else if (id==='misyats'||id==='loskit') {
       const moon=id==='misyats';
       if (moon && !m) return;
       const x=moon?m.x:L.hx,y=moon?m.y:L.hy;
-      const n=moon?this.st.moonN:T-Hero.tickT<2 ? Hero.tick%5 : 0;
-      for(let j=0;j<5;j++) put(c,bit('star',j<n?'#ffe575':'#8472bf'),x+(j-2)*(moon?12:18),y+(moon?m.r+11:L.hz*.48),moon ? .68 : .85);
+      this.guide={id,x,y,r:moon ? m.r+10 : L.hz*.43};
+      const n=moon?this.st.moonN:T-Hero.tickT<8 ? Hero.tick%5 : 0;
+      if (!moon || !n) progressStars(c,x,y+(moon?m.r+11:L.hz*.43),n,moon?12:18);
       Book.finger(c,x,y,z*.73,age%1);
     } else if (id==='suziria') {
       const i=this.st.own.length%5;
-      Book.finger(c,W*(.08+.035*i),L.hy+(.04-(i%2)*.09)*H,z*.75,age%1);
-    } else if (id==='zirka' && this.st.star?.px) Book.finger(c,this.st.star.px,this.st.star.py,z*.7,age%1);
+      const low=H<460;
+      const pts = Array.from({length:5},(_,j)=>low
+        ? [W*(.812+.038*j),H*(j%2 ? .29:.37)]
+        : [W*(.07+.046*j),Math.min(L.hy,H*.34)+(j%2?-.034:.035)*H]);
+      this.guide={id,x:pts[i][0],y:pts[i][1],r:21};
+      for(let j=i;j<5;j++) put(c,bit('star',j===i?'#ffdf7b':'#8279bf'),...pts[j],j===i ? 1.05 : .6);
+      Book.finger(c,...pts[i],z*.75,age%1);
+    } else if (id==='zirka' && this.st.star?.px) {
+      this.guide={id,x:this.st.star.px,y:this.st.star.py,r:46,star:{...this.st.star}};
+      Book.finger(c,this.guide.x,this.guide.y,z*.7,age%1);
+    }
+  },
+  guided(p) {
+    const a=this.guide;
+    return a && !Store.d.s[a.id] && Math.hypot(p.x-a.x,p.y-a.y)<a.r ? a : null;
+  },
+  note(q) {
+    this.lt[q.i]=T;
+    Snd.kal(q.i*2%11+(q.i>4?2:0));
+    Fx.burst(q.x,this.L.ty,5,{v:.5,g:60});
+    if(this.L.chars.every(q=>this.lt[q.i])) {
+      this.lt=[]; Snd.win(); Fx.rain(70); Hero.cheer(3); found('melodiia');
+    }
   },
   layout() {
     const up = W / H < .85, low = H < 460, L = this.L = {}, n = Sums.LEVELS.length, m = 14;
@@ -4520,26 +4600,46 @@ const Home = {
       }
       say(c,label,mark*.5,0,Math.min(L.lab,(lw-mark-10)*100/wide(label,100)),'pale');
       c.restore();
+      if (this.kept?.lvl === o.l.id) {
+        const px = clamp(z*.22,12,21), txt=this.kept.n+'/8', bw=wide(txt,px)+px;
+        panel(c,o.x-bw/2,o.y-z*.68,bw,px*1.42,px*.7,'#ffdf79');
+        say(c,txt,o.x,o.y-z*.68+px*.7,px,'ink');
+      }
     }
-    const nF = Object.keys(Store.d.f).filter(k => PICS[k]).length, count = nF + '/' + friends().length, secrets = Object.keys(Store.d.s).filter(k=>Store.d.s[k]).length, px = L.px, r = L.r, ww = W<355 ? 0 : wide('друзі', px), nw = Math.max(px * 1.5, wide(count, px * .92) + px * .9), w = 4 * r + (ww ? ww+20 : 5) + nw + r * 3.55; this.book = { x: W / 2, y: L.by, w, h: r * 2 }; c.save(); c.translate(W / 2, L.by); const k = pressed === 'book' ? .95 : 1; c.scale(k, k); panel(c, -w / 2, -r + 3, w, r * 2, r, 'rgba(20,12,66,.5)'); panel(c, -w / 2, -r, w, r * 2, r, '#fff4cf');
+    const nF = Object.keys(Store.d.f).filter(k => PICS[k]).length, count = nF + '/' + friends().length, secrets = secretScore(), px = L.px, r = L.r, ww = W<355 ? 0 : wide('друзі', px), nw = Math.max(px * 1.5, wide(count, px * .92) + px * .9), w = 4 * r + (ww ? ww+20 : 5) + nw + r * 4.5; this.book = { x: W / 2, y: L.by, w, h: r * 2 }; c.save(); c.translate(W / 2, L.by); const k = pressed === 'book' ? .95 : 1; c.scale(k, k); panel(c, -w / 2, -r + 3, w, r * 2, r, 'rgba(20,12,66,.5)'); panel(c, -w / 2, -r, w, r * 2, r, '#fff4cf');
     bookIcon(c, -w / 2 + r, -1, r * .93);
     const known = Object.keys(Store.d.f).filter(k => PICS[k]).slice(-1)[0] || (friends()[0] || {}).id; if (known) { const s = pic(known, r * 1.8, Store.d.f[known] ? 'full' : 'shade'); c.drawImage(s.c, -w / 2 + r * 2.1, -r * .9, s.w, s.h); } let x = -w / 2 + 4 * r + 5; if (ww) { say(c, 'друзі', x + 5 + ww / 2, 0, px, 'ink'); x += ww + 15; } panel(c, x, -px * .75, nw, px * 1.5, px * .75, INK); say(c, count, x + nw / 2, 0, px * .92, 'pale');
     this.secretX = W/2 + x + nw + 3;
-    Book.mystery(c,x+nw+r,0,1.47*r);
-    say(c,secrets,x+nw+2.39*r,0,px,'ink');
+    if (allSecrets()) put(c,bit('star','#ffbc39'),x+nw+r,0,r/14);
+    else Book.mystery(c,x+nw+r,0,1.47*r);
+    say(c,secrets,x+nw+3.06*r,0,px*.88,'ink');
     c.restore();
     this.showClue(c);
+    if (this.kept && T-this.t0>5 && !this.follow && !this.lt.some(Boolean) && (T-this.t0)%7>5) {
+      const o=this.lv.find(o=>o.l.id===this.kept.lvl);
+      if (o) Book.finger(c,o.x,o.y,Math.min(W*.4,160),(T-this.t0)%1);
+    }
     disc(c, 14 + L.r, 14 + L.r, L.r, Store.d.snd ? 'on' : 'off', { id: 'snd', dark: 1 });
   },
   key(k) { const i = k === 'ok' ? Sums.LEVELS.findIndex(l => l.id === Store.d.lvl) : k - 1, b = this.btns.find(b => b.id === 'lv' + i); if (b) b.tap(); },
   down(p) { const b = this.book; if (b && Math.abs(p.x - b.x) < b.w / 2 + 6 && Math.abs(p.y - b.y) < b.h / 2 + 8) pressed = p.k = 'book'; }, move() {}, cancel() { pressed = ''; },
   up(p) {
-    pressed = ''; if (p.k === 'book') { const b = this.book; if (Math.abs(p.x - b.x) < b.w / 2 + 20 && Math.abs(p.y - b.y) < b.h) { Snd.page(); Book.tab = p.x>=this.secretX ? 1 : 0; go(Book); } return; } if (p.far) return; const L = this.L;
+    pressed = ''; if (p.k === 'book') { const b = this.book; if (Math.abs(p.x - b.x) < b.w / 2 + 20 && Math.abs(p.y - b.y) < b.h) { Snd.page(); Book.tab = p.x>=this.secretX || this.follow && Store.d.s[this.follow] || T-Note.t < 2.2 ? 1 : 0;
+      Book.seek = true; go(Book); } return; } if (p.far) return; const L = this.L;
+    const a=p.guide || this.guided(p);
+    if (a) {
+      if (a.q) return this.note(a.q);
+      if (a.id==='loskit') return Hero.tickle(a.x,a.y);
+      if (a.id==='suziria') return this.st.dot(a.x,a.y);
+      if (a.id==='zirka') { this.st.chasing=false; this.st.star=a.star || this.st.star; }
+      this.st.touch(a.x,a.y); return;
+    }
     // A finger on the caption or lantern base is choosing that level, too.
     const level = this.lv.find(o => Math.abs(p.x-o.x) < L.cw*.49 && p.y >= o.y-L.z*.64 && p.y <= o.y+L.ly+L.lab*.85);
     if (level) return this.btns[level.i].tap();
     if (Math.hypot(p.x - L.hx, p.y - L.hy) < L.hz * .42) return Hero.tickle(L.hx, L.hy);
-    const q = L.chars.find(q => Math.abs(p.x - q.x) < q.w / 2 + 1 && Math.abs(p.y - L.ty) < L.title * .55); if (q) { this.lt[q.i] = T; Snd.kal(q.i * 2 % 11 + (q.i > 4 ? 2 : 0)); Fx.burst(q.x, L.ty, 5, { v: .5, g: 60 }); if (L.chars.every(q => this.lt[q.i])) { this.lt = []; Snd.win(); Fx.rain(70); Hero.cheer(3); found('melodiia'); } return; }
+    const q=L.chars.find(q=>Math.abs(p.x-q.x)<q.w/2+1 && Math.abs(p.y-L.ty)<L.title*(this.follow==='melodiia' ? .8 : .55));
+    if (q) return this.note(q);
     if (this.st.touch(p.x, p.y)) return; if (p.y < H * .45 && this.st.moon) this.st.dot(p.x, p.y);
   },
 };
@@ -4561,8 +4661,18 @@ function face(c, s, x, y, z, tone, lit = 0, rot = 0) {
 function hung(c, st, i, s, tone, k = 1) { const p = st.place(i), z = 62 * p.s * k, r = Math.sin(T * 1.2 + i * 1.7) * .06; shine(c, p.x, p.y, z * (1.75 + .08 * Math.sin(T * 3.1 + i * 2)), .62 * k); face(c, s, p.x + r * 20 * p.s, p.y, z, tone, 1, r); }
 function bulbs(c, a, b) { const n = Math.max(4, Math.round((b - a) / (W < 500 ? 46 : 62))), y = x => 5 + Math.sin((x - a) / (b - a) * Math.PI * (W < 500 ? 2 : 4)) ** 2 * (H < 460 ? 7 : 15); c.strokeStyle = 'rgba(40,26,96,.8)'; c.lineWidth = 2; c.beginPath(); for (let x = a; x <= b; x += 8) c.lineTo(x, y(x)); c.stroke(); for (let i = 0; i < n; i++) { const x = lerp(a, b, (i + .5) / n), k = .55 + .45 * Math.sin(T * 2.4 + i * 1.9), o = ['255,120,120', '255,214,94', '120,235,170', '120,190,255', '215,150,255'][i % 5]; shine(c, x, y(x) + 7, 17, k * .8, o); c.fillStyle = `rgb(${o})`; c.globalAlpha = .55 + .45 * k; c.beginPath(); c.ellipse(x, y(x) + 7, 4.2, 6, 0, 0, TAU); c.fill(); c.globalAlpha = 1; } }
 const friends = (w) => Object.values(PICS).filter(p => p.id.startsWith('f_') && (!w || p.world === w));
-/* a landscape she hasn't just seen; not: one more to leave out */
-function nextWorld(peek, not) { const ids = Object.keys(WORLDS), old = Store.d.w, a = ids.filter(i => i !== not && !old.slice(-Math.min(3, ids.length - 1)).includes(i)), b = ids.filter(i => i !== not), id = pick(a.length ? a : b.length ? b : ids); if (!id) return null; if (!peek) seenWorld(id); return WORLDS[id]; }
+/* Until the album is full, only visit worlds with sleeping friends.
+   Among them keep the least explored worlds first, then vary the scenery. */
+function nextWorld(peek, not) {
+  const ids = Object.keys(WORLDS), old = Store.d.w;
+  const missing = ids.map(id => friends(id).filter(p => !Store.d.f[p.id]).length);
+  const most = Math.max(...missing), pool = ids.filter((id,i) => missing[i] === most);
+  const other = pool.filter(id => id !== not), fresh = other.filter(id => !old.includes(id));
+  const id = pick(fresh.length ? fresh : other.length ? other : pool);
+  if (!id) return null;
+  if (!peek) seenWorld(id);
+  return WORLDS[id];
+}
 function seenWorld(id) { Store.d.w = [...Store.d.w, id].slice(-3); Store.save(); }
 
 /* One round: eight examples, eight lanterns, then a friend wakes. */
@@ -4584,11 +4694,18 @@ const Play = {
   btns: [], lvl: 'd100', hold: null,
   enter() {
     if (Home.st) { Home.st.free(); Home.st = null; } if (this.st) this.st.free(); const kept = this.hold || this.recall(), old = kept && kept.lvl === this.lvl ? kept : null; this.hold = null; this.fly = []; this.bigDigit = null; this.tea = null; this.ex = null; this.F = null; this.phase = 'ask'; this.peekT = -9; this.trail = null; this.drag = null; this.oops = null;
+    const target = this.request || old?.target;
+    this.request = null;
+    const chosen = friends().find(p => p.id === target && !Store.d.f[p.id] && WORLDS[p.world]);
+    // Choosing a silhouette moves the same unfinished puzzle, including lit lamps.
+    if (chosen || old) Ahead.drop();
+    const change = chosen && chosen.world !== old?.o.id;
+    if (change) seenWorld(chosen.world);
     if (old) {                                                                                         // she comes back to a round that was not finished
-      this.st = new Stage(old.o, old.seed); this.n = old.n; this.lamps = old.lamps.map(l => ({ v: l.v, tone: l.tone, on: T - 9 })); this.st.light = this.lamps.map(() => 1); this.teaAt = old.teaAt; this.pals = old.pals; this.goal = this.chooseFriend(); this.stand(); this.ask(old.ex); return;
+      this.st = new Stage(change ? WORLDS[chosen.world] : old.o, old.seed); this.n = old.n; this.lamps = old.lamps.map(l => ({ v: l.v, tone: l.tone, on: T - 9 })); this.st.light = this.lamps.map(() => 1); this.teaAt = old.teaAt; this.pals = change ? [] : old.pals; this.goal = chosen || this.chooseFriend(); this.stand(); this.ask(old.ex); return;
     }
-    this.st = Ahead.take(); this.n = 0; this.lamps = []; this.teaAt = Math.random() < .4 ? 2 + Math.floor(Math.random() * 5) : 99; const w = this.st.o.id;
-    this.goal = this.chooseFriend(); this.pals = friends(w).filter(p => Store.d.f[p.id]).sort(() => Math.random() - .5).slice(0, 2).map(p => ({ p, hop: -9 })); this.stand(); try { Sums.start(Store.d.m, this.lvl); } catch (e) { console.error(e); } this.ask();
+    this.st = chosen ? new Stage(WORLDS[chosen.world], Math.floor(Math.random()*2e9)) : Ahead.take(); this.n = 0; this.lamps = []; this.teaAt = Math.random() < .4 ? 2 + Math.floor(Math.random() * 5) : 99; const w = this.st.o.id;
+    this.goal = chosen || this.chooseFriend(); this.pals = friends(w).filter(p => Store.d.f[p.id]).sort(() => Math.random() - .5).slice(0, 2).map(p => ({ p, hop: -9 })); this.stand(); try { Sums.start(Store.d.m, this.lvl); } catch (e) { console.error(e); } this.ask();
   },
   leave() {
     Help.close(); this.drag = null; const n = this.n + (this.phase === 'right' ? 1 : 0); if (this.phase === 'end' || n >= 8 && this.phase === 'right') this.wake();                                          // all lanterns burn: the friend is hers even if she goes away now
@@ -4596,15 +4713,15 @@ const Play = {
   },
   /* a round begun: kept while she looks round the game, and for the rest of the day when the page is closed */
   half() {
-    const lamps = this.lamps.filter(l => l && l.on); for (const f of this.fly) if (!f.ghost) lamps.push({ v: f.v, tone: f.tone });
-    return lamps.length ? { lvl: this.lvl, o: this.st.o, seed: this.st.seed, n: lamps.length, lamps, teaAt: this.teaAt, pals: this.pals, ex: this.phase === 'ask' && !this.miss ? this.ex : null } : null;
+    const lamps = this.lamps.filter(l => l && l.on); for (const f of this.fly) if (!f.ghost) lamps.push({ v: f.total || f.v, tone: f.tone });
+    return lamps.length ? { target: this.goal?.id, lvl: this.lvl, o: this.st.o, seed: this.st.seed, n: lamps.length, lamps, teaAt: this.teaAt, pals: this.pals, ex: this.phase === 'ask' && !this.miss ? this.ex : null } : null;
   },
   KEY: 'blymchyk-1-round',
-  keep(h) { try { localStorage.setItem(this.KEY, h ? JSON.stringify({ at: Date.now(), lvl: h.lvl, o: h.o.id, seed: h.seed, lamps: h.lamps.map(l => [l.v, l.tone]), ex: h.ex }) : ''); } catch (e) { /* only for this visit then */ } },
+  keep(h) { try { localStorage.setItem(this.KEY, h ? JSON.stringify({ at: Date.now(), target: h.target, lvl: h.lvl, o: h.o.id, seed: h.seed, lamps: h.lamps.map(l => [l.v, l.tone]), ex: h.ex }) : ''); } catch (e) { /* only for this visit then */ } },
   recall() {
     try {
       const h = JSON.parse(localStorage.getItem(this.KEY) || 'null'), o = h && WORLDS[h.o], e = h && h.ex; if (!o || !(Date.now() - h.at < 16 * 36e5) || !isFinite(h.seed) || !Array.isArray(h.lamps) || !h.lamps.length || h.lamps.length > 7) return null;
-      const lamps = h.lamps.map(l => ({ v: String(l[0]).slice(0, 5), tone: (l[1] | 0) % 5 })); return { lvl: h.lvl, o, seed: h.seed, n: lamps.length, lamps, teaAt: 99, pals: [], ex: e && Array.isArray(e.show) && Array.isArray(e.full) && Array.isArray(e.opts) && Array.isArray(e.good) && e.help ? e : null };
+      const lamps = h.lamps.map(l => ({ v: String(l[0]).slice(0, 5), tone: (l[1] | 0) % 5 })); return { target: h.target, lvl: h.lvl, o, seed: h.seed, n: lamps.length, lamps, teaAt: 99, pals: [], ex: e && Array.isArray(e.show) && Array.isArray(e.full) && Array.isArray(e.opts) && Array.isArray(e.good) && e.help ? e : null };
     } catch (e) { return null; }
   },
   resize() { this.st.size(); Air.set(this.st.o.air); this.stand(); this.layout(); },
@@ -4653,7 +4770,7 @@ const Play = {
     this.trail = null;
     if (!Help.h && !this.bigDigit && !this.drag && this.goal && (this.phase === 'ask' || this.phase === 'right')) this.drawTrail(c);
     if (this.phase !== 'friend') { Help.draw(c, L.help, dt); this.sum(c); this.answers(c, dt); }
-    for (const f of this.fly) { if (T < f.t) continue; const q = clamp((T - f.t) / f.d), p = st.place(f.i), s = ease(q), x = lerp(f.x, p.x, s), y = lerp(f.y, p.y, s) - Math.sin(q * Math.PI) * H * .13, z = lerp(f.z, 62 * p.s, s) * (1 + .12 * Math.sin(Math.min(1, q * 4) * Math.PI)); shine(c, x, y, z * 1.4, .8); face(c, f.v, x, y, z, f.tone, 1, Math.sin(q * 9) * .1); if (!f.ghost && Math.random() < 30 * dt) Fx.add({ x, y: y + z * .5, vy: 40, vx: (Math.random() - .5) * 30, s: .5, d: .8, b: bit('dot', '#ffdf7a') }); if (q >= 1) { f.done = 1; if (!f.ghost) { this.lamps[f.i] = { v: f.v, tone: f.tone, on: T }; Snd.land(f.i); Fx.burst(x, y, 12, { v: .7 }); } } } this.fly = this.fly.filter(f => !f.done);
+    for (const f of this.fly) { if (T < f.t) continue; const q = clamp((T - f.t) / f.d), p = st.place(f.i), s = ease(q), x = lerp(f.x, p.x, s), y = lerp(f.y, p.y, s) - Math.sin(q * Math.PI) * H * .13, z = lerp(f.z, 62 * p.s, s) * (1 + .12 * Math.sin(Math.min(1, q * 4) * Math.PI)); shine(c, x, y, z * 1.4, .8); face(c, f.v, x, y, z, f.tone, 1, Math.sin(q * 9) * .1); if (!f.ghost && Math.random() < 30 * dt) Fx.add({ x, y: y + z * .5, vy: 40, vx: (Math.random() - .5) * 30, s: .5, d: .8, b: bit('dot', '#ffdf7a') }); if (q >= 1) { f.done = 1; if (!f.ghost) { this.lamps[f.i] = { v: f.total || f.v, tone: f.tone, on: T }; Snd.land(f.i); Fx.burst(x, y, 12, { v: .7 }); } } } this.fly = this.fly.filter(f => !f.done);
     if (this.phase === 'right' && T > this.go) { this.n++; if (this.n < 8) this.ask(); else { this.phase = 'end'; this.endT = T + .45; this.won = 0; Help.close(); } }
     if (this.phase === 'end') { if (!this.won && T > this.endT) { this.won = 1; Snd.win(); Fx.rain(60); Hero.cheer(2.2); } if (T > this.endT + 2) this.wake(); }
     if (this.phase === 'friend') { this.showFriend(c); if (T - this.F.t > 1.2) { Ahead.start(); Ahead.step(); } if (this.out && T - this.out > .62 && scr === this) return go(Play); }
@@ -4665,6 +4782,7 @@ const Play = {
     const L = this.L, size = clamp(Math.min(H * .045, W * .084), 22, 40);
     const dock = L.low && !L.up;
     const x = dock ? W*.23 : L.up ? W/2 : L.x0 + L.w/2, y = dock ? L.oy : L.ty + L.fs * (L.up ? .68 : .59) + size * .61 + (L.up ? 4 : 1);
+    if (this.st.secrets.some(s=>Math.abs(s.px-x)<3.5*size+25 && Math.abs(s.py-y)<size*.6+18)) return;
     // Leave the poles themselves free for swinging a lit lantern.
     if (!L.up && this.st.posts.some((_, i) => { const p=this.st.place(i); return Math.abs(p.x-x)<3.5*size + p.s*34 && Math.abs(p.y-y)<size*.55+p.s*38; })) return;
     if ((!dock && y + size * .6 > L.top - L.z * .74) || (this.tea && this.tea.x && Math.abs(y-this.tea.y1)<size*1.6 && Math.abs(this.tea.x-x)<size*4.6)) return;
@@ -4694,7 +4812,7 @@ const Play = {
   help(step) { if (!this.miss) this.aided = 1; if (this.ex.kind === 'pair' && this.sel < 0) this.tip = this.ex.good[0]; Help.open(this.aid(), step || (this.miss > 1 ? 2 : 1)); Snd.lift(); },
   /* the example itself */
   sum(c) {
-    const L = this.L, a = this.phase === 'end' ? 1 - ease((T - this.endT + .4) * 3) : ease((T - this.t0) * 4), fs = L.fs, dy = (1 - ease((T - this.t0) * 4)) * -14, idleT = this.phase === 'ask' && !Help.h ? T - this.touched : 0; let hx = L.hx, hy = L.hy; if (this.phase === 'end') { const q = clamp((T - this.endT + .3) / 2.1), s = Math.sin(q * Math.PI); hx = lerp(L.hx, W / 2, s) + Math.sin(q * TAU) * W * .2; hy = L.hy + s * H * .22 + Math.sin(q * TAU * 2) * H * .06; }
+    const L = this.L, a = this.phase === 'end' ? 1 - ease((T - this.endT + .4) * 3) : 1, fs = L.fs, dy = 0, idleT = this.phase === 'ask' && !Help.h ? T - this.touched : 0; let hx = L.hx, hy = L.hy; if (this.phase === 'end') { const q = clamp((T - this.endT + .3) / 2.1), s = Math.sin(q * Math.PI); hx = lerp(L.hx, W / 2, s) + Math.sin(q * TAU) * W * .2; hy = L.hy + s * H * .22 + Math.sin(q * TAU * 2) * H * .06; }
     if (this.phase === 'end') hy = Math.max(hy, L.hz * .58);
     /* a mistake: he comes a little closer, tilts his head, nods, and they look at the lights together */
     const mt = T - this.missT, kind = this.phase === 'ask' && mt < 2.2 ? ease(mt * 4) * (1 - ease((mt - 1.7) * 2)) : 0, nod = mt > .6 && mt < 1.7 ? Math.sin((mt - .6) / 1.1 * TAU * 2) : 0, B = Help.box, sees = Help.h && B && Help.rest() < 0; if (kind) { hx += kind * L.hz * .05; hy += kind * L.hz * (.03 + .03 * nod); }
@@ -4753,10 +4871,19 @@ const Play = {
       const o = p.o; if (this.phase !== 'ask' || T - this.t0 < .25 || o.off) return; const drop = d && d.o === o && (p.y < L.top - L.z * .95 || this.tk.some(q => q.hole && Math.hypot(p.x - q.x, p.y - L.ty) < L.fs * .95));
       if (drop || Math.abs(p.x - o.cx) < o.cz * .8 && Math.abs(p.y - o.cy) < o.cz) this.choose(o); return;
     }
+    const star = this.st.star;
+    if (star && !p.far && Math.hypot(p.x-star.px,p.y-star.py)<23) {
+      this.st.touch(p.x,p.y); return;
+    }
     if (p.h) { if (Math.hypot(p.x - L.bx, p.y - L.by) < 60) { if (Help.h) Help.close(); else this.help(); } return; } if (p.far) return;
     if (this.phase === 'friend') { const f = this.F; if (Math.hypot(p.x - W / 2, p.y - f.y) < f.z * .48) { f.hop = T; Snd.giggle(.85); Fx.burst(p.x, p.y, 8, { k: 'heart', col: '#ff9ac0' }); return; } if (!this.swing(p)) this.st.touch(p.x, p.y); return; }
     const inP = Help.h && Help.box && p.x > Help.box[0] && p.x < Help.box[0] + Help.box[2] && p.y > Help.box[1] && p.y < Help.box[1] + Help.box[3]; if (inP) { Help.again(); Snd.tap(); return; }
     if (this.phase === 'ask' && Math.hypot(p.x - L.hx, p.y - L.hy) < L.hz * .52) { if (Help.h) Help.close(); else this.help(); Hero.tickT = T - .1; return; }
+    const under = this.st.spot(p.x,p.y);
+    if (under && Math.hypot(p.x-under.px,p.y-under.py)<Math.max(18,58*under.pk)
+        && Math.abs(p.y-L.ty)>L.fs*.64) {
+      this.st.touch(p.x,p.y); return;
+    }
     const tr = this.trail;
     if (tr && this.phase === 'ask' && Math.abs(p.x-tr.x)<tr.size*3.55 && Math.abs(p.y-tr.y)<Math.max(20,tr.size*.56)) {
       this.peekT=T; Snd.lift(); Fx.burst(tr.x+tr.size*2.88,tr.y,5,{k:'heart',col:'#ff9ac0'}); return;
@@ -4764,7 +4891,7 @@ const Play = {
     const t = this.tea; if (t && t.x && Math.hypot(p.x - t.x, p.y - t.y1) < 60) { if (!t.poured) { t.poured = T; Snd.magic(); found('chainyk'); } return; }
     if (this.phase === 'ask') {
       const h = this.tk.find(q => q.hole && Math.abs(p.x - q.x) < q.w * .6 && Math.abs(p.y - L.ty) < L.fs * .7); if (h) { if (this.own && this.typed) { this.typed = ''; Snd.tap(); } else if (this.sel >= 0 && h === this.tk.find(q => q.hole)) { this.sel = -1; Snd.tap(); } else if (!Help.h) this.help(); else { Help.again(); Snd.tap(); } return; }
-      const g = this.digits.find(d => Math.abs(p.x - d.x) < d.w / 2 + 2 && Math.abs(p.y - L.ty) < L.fs * .6); if (g && PICS['dg_' + g.d]) { if (!this.bigDigit) { this.bigDigit = { d: g, q: g.q, t: T }; Snd.magic(); Fx.burst(g.x, L.ty, 8, { v: .8 }); found('dg_' + g.d); } return; }
+      const g = this.digits.find(d => Math.abs(p.x - d.x) < d.w / 2 + 2 && Math.abs(p.y - L.ty) < L.fs * .6); if (g && PICS['dg_' + g.d]) { if (this.bigDigit?.d !== g) { this.bigDigit = { d: g, q: g.q, t: T }; Snd.magic(); Fx.burst(g.x, L.ty, 8, { v: .8 }); found('dg_' + g.d); } return; }
     }
     for (const q of this.pals) { const l = q.z && this.lamps[q.at]; if (l && l.on && Math.hypot(p.x - q.x, p.y - q.y + q.z * .44) < q.z * .45) { q.hop = T; Snd.giggle(1.2); return; } }
     if (this.swing(p) || this.st.touch(p.x, p.y)) return; const inRow = Math.abs(p.y - L.ty) < L.fs * .75 && p.x > L.x0 - 20 && p.x < L.x0 + L.w + 20; if (!inRow && p.y < L.ty + L.fs * .6 && this.st.moon) this.st.dot(p.x, p.y);
@@ -4793,7 +4920,9 @@ const Play = {
   },
   yes(a, own) {
     this.mark(this.miss === 0); this.phase = 'right'; this.fillT = T; this.filled = own ? [own] : a.map(i => this.o[i].v); this.sel = -1; const show = this.miss > 0 && Help.h; if (show) Help.finish(); else Help.close(); Snd.good(this.n); Hero.cheer(); const L = this.L, h0 = this.tk.find(q => q.hole); this.tk.forEach(q => { if (q.hole) Fx.burst(q.x, L.ty, 9, { v: .8 }); });
-    if (own) this.fly.push({ i: this.n, v: own, tone: this.tone % 5, x: h0.x, y: L.ty, z: L.fs * .8, t: T + .35, d: .95 }); else a.forEach((i, k) => { const o = this.o[i]; o.gone = 1; this.fly.push({ i: this.n, v: o.v, tone: o.tone, x: o.cx + o.dx, y: o.cy + o.dy, z: o.cz, t: T + .22 + k * .12, d: .95, ghost: k > 0 }); }); this.go = T + (show ? 3 : 1.55);
+    // Two summands fly to one post. Land their sum with the second lantern.
+    const total = a.length===2 ? String(Number(this.filled[0])+Number(this.filled[1])) : null;
+    if (own) this.fly.push({ i: this.n, v: own, tone: this.tone % 5, x: h0.x, y: L.ty, z: L.fs * .8, t: T + .35, d: .95 }); else a.forEach((i, k) => { const o = this.o[i]; o.gone = 1; this.fly.push({ i: this.n, v: o.v, tone: o.tone, x: o.cx + o.dx, y: o.cy + o.dy, z: o.cz, t: T + .22 + k * .12, d: .95, total, ghost: k < a.length-1 }); }); this.go = T + (show ? 3 : 1.55);
   },
   no(o) { o.off = 1; o.wob = T; this.miss++; this.missT = T; this.mark(false); Snd.bad(); Fx.smoke(o.cx + o.dx, o.cy + o.dy - this.L.z * .5); Help.open(this.aid(), Math.min(2, this.miss)); },
   kettle(c, dt) { const t = this.tea; if (!t || T < t.t) return; const q = (T - t.t) / 15, z = clamp(H * .16, 62, 120); if (q > 1) { this.tea = null; return; } const pour = t.poured && T - t.poured < 2.2, x = t.x = -z + (W + 2 * z) * q, y = t.y1 = t.y + Math.sin(T * 1.6) * 12; put(c, pic('x_tea', z, 'full'), x, y, 1, pour ? .5 : Math.sin(T * 2) * .08); if (pour && Math.random() < 42 * dt) Fx.add({ x: x + z * .42, y: y + z * .12, vx: 40 + Math.random() * 50, vy: 0, g: 260, vr: 4, s: .7, d: 1.6, b: bit(pick(['star', 'heart']), pick(COLS)) }); },
@@ -4807,17 +4936,20 @@ const Play = {
   },
   wake() {
     const F = Store.d.f, p = this.goal || this.chooseFriend(), isNew = p && !F[p.id]; if (p) F[p.id] = (F[p.id] | 0) + 1; Store.d.n++; this.next = null;
-    try { if (Sums.done(Store.d.m, this.lvl)) { const a = Sums.after(this.lvl); if (a && a !== this.lvl) this.next = Sums.LEVELS.find(l => l.id === (a.id || a)); } } catch (e) { console.error(e); } if (this.next) Store.d.lvl = this.next.id; Store.save(); this.phase = 'friend'; this.keep(null); this.out = 0; this.F = { p, isNew, t: T, hop: -9 }; Snd.friend(); this.last();
+    if (isNew && friends().every(p=>F[p.id]) && allSecrets()) Book.finale = true;
+    try { if (Sums.done(Store.d.m, this.lvl)) { const a = Sums.after(this.lvl); if (a && a !== this.lvl) this.next = Sums.LEVELS.find(l => l.id === (a.id || a)); } } catch (e) { console.error(e); } Store.save(); this.phase = 'friend'; this.keep(null); this.out = 0; this.F = { p, isNew, t: T, hop: -9 }; Snd.friend(); this.last();
   },
   last() {
     const L = this.L, F = this.F, r = F.r = clamp(Math.min(W, H) * .085, 30, 48), low = L.low, by = low ? H - 10 - r : H - Math.max(14, H * .035) - r; F.np = clamp(Math.min(W * .1, H * .075), 26, 54);
     if (low) { F.z = H * .5; F.y = H * .46; F.ty = 26; const nw = wide((F.p || {}).name || '', F.np), more = this.next ? r * 2 + 20 : 0, all = nw + 24 + 2 * r + more, x = (W - all) / 2; F.nx = x + nw / 2; F.ny = by; F.b = [{ x: x + nw + 24 + r, y: by }]; if (this.next) F.b.push({ x: x + nw + 24 + 3 * r + 20, y: by }); }
     else { F.z = Math.min(W * .78, H * .5); F.y = (by - r * 1.2 - F.np * 1.6) * .54 + L.r * .6; F.ty = Math.max(EDGE + L.r, F.y - F.z * .5 - F.np * .55); F.nx = W / 2; F.ny = by - r - F.np * .95; F.b = [{ x: this.next ? W / 2 - r * 1.7 : W / 2, y: by }]; if (this.next) F.b.push({ x: W / 2 + r * 1.7, y: by }); }
+    const left = secretIds.filter(id=>!Store.d.s[id]).length;
+    F.nearly=left>0 && left<=3;
     const early = () => T - F.t < 1.1; this.btns = this.btns.filter(b => b.id === 'x'); this.btns.push({id:'album',x:W-EDGE-30,y:EDGE+30,r:34,tap:()=>{
       if (this.out) return;
-      Snd.page(); Book.tab=0; go(Book);
+      Snd.page(); Book.tab=F.nearly ? 1 : 0; Book.seek=F.nearly; go(Book);
     }});
-    this.btns.push({ id: 'next', x: F.b[0].x, y: by, r: r + 8, tap: () => { if (early()) return; if (this.out || !F.isNew) return go(Play); Snd.tap(); this.out = T; } }); if (this.next) this.btns.push({ id: 'lvl', x: F.b[1].x, y: by, r: r + 8, tap: () => { if (early()) return; Snd.good(3); this.lvl = this.next.id; go(Play); } });
+    this.btns.push({ id: 'next', x: F.b[0].x, y: by, r: r + 8, tap: () => { if (early()) return; if (this.out || !F.isNew) return go(Play); Snd.tap(); this.out = T; } }); if (this.next) this.btns.push({ id: 'lvl', x: F.b[1].x, y: by, r: r + 8, tap: () => { if (early()) return; Snd.good(3); Store.d.lvl = this.lvl = this.next.id; Store.save(); go(Play); } });
   },
   showFriend(c) {
     const F = this.F, t = T - F.t, a = back(t * 1.7), L = this.L, foot = F.y + F.z * .44, veil = ease(t * 3) * (.5 - .16 * ease((t - 3) / 2)); c.save(); c.globalAlpha = veil; c.fillStyle = '#1b1150'; c.fillRect(0, 0, W, H); c.globalAlpha = ease(t * 2) * .4 * (this.out ? 1 - ease((T - this.out) * 3) : 1); c.translate(W / 2, F.y); c.rotate(T * .12); const g = c.createRadialGradient(0, 0, F.z * .3, 0, 0, F.z * .95); g.addColorStop(0, '#fff0b8'); g.addColorStop(1, 'rgba(255,240,184,0)'); c.fillStyle = g; for (let i = 0; i < 12; i++) { const q = i / 12 * TAU; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, F.z * .95, q, q + .2); c.fill(); } c.restore(); shine(c, W / 2, F.y, F.z * .85, .55 * ease(t * 2)); if (F.isNew && t < 1.6 && Math.random() < 18 * DT) Fx.burst(W / 2 + (Math.random() - .5) * F.z * 1.2, F.y + (Math.random() - .5) * F.z, 6);
@@ -4825,8 +4957,35 @@ const Play = {
     put(c, made('cloud|' + Math.round(F.z), F.z * 1.7, F.z * .3, g => { const w = F.z * 1.7, h = F.z * .3; g.translate(w / 2, h * .5); for (const [x, y, rx, ry, al] of [[0, 0, .5, .46, .5], [-.2, .06, .24, .3, .45], [.2, .06, .24, .3, .45], [0, -.05, .3, .26, .7]]) { g.save(); g.translate(x * w, y * h); g.scale(rx * w, ry * h); const q = g.createRadialGradient(0, 0, 0, 0, 0, 1); q.addColorStop(0, `rgba(255,244,214,${al})`); q.addColorStop(.6, `rgba(255,232,190,${al * .5})`); q.addColorStop(1, 'rgba(255,226,180,0)'); g.fillStyle = q; g.beginPath(); g.arc(0, 0, 1, 0, TAU); g.fill(); g.restore(); } }), W / 2, foot, clamp(a));
     const o = this.out ? ease((T - this.out) / .55) : 0, bx = W - EDGE - 30, by = EDGE + 30;
     if (F.p) { const j = Math.max(0, 1 - (T - F.hop) * 1.7), z = F.z, X = lerp(W / 2, bx, o), y = lerp(F.y - Math.abs(Math.sin(j * 9)) * j * F.z * .12, by, o) - Math.sin(o * Math.PI) * H * .06, sz = a * lerp(1, 44 / z, o), rot = Math.sin(T * 1.3) * .02 + o * .6; bookIcon(c, bx, by, pressed === 'album' ? 25 : 28, Object.keys(Store.d.f).filter(k=>PICS[k]).length); if (o < .97) { put(c, pic(F.p.id, z), X, y, sz, rot); c.save(); c.translate(X, y); c.rotate(rot); c.scale(sz * z / 1000, sz * z / 1000); c.translate(-500, -500); if (a > .1) drawEyes(c, F.p, { blink: T % 3.7 < .15 || j > .4 ? 1 : 0, x: Math.sin(T * .7) * .5 }); c.restore(); } if (!this.out) say(c, F.p.name, F.nx, F.ny, F.np, 'big', a); }
+    if (!this.out && F.nearly) {
+      const x=bx-23, y=by-21;
+      shine(c,x,y,28,.5+.22*Math.sin(4*T));
+      Book.mystery(c,x,y,25+2*Math.sin(4*T));
+      if (t>3 && t%6<2) Book.finger(c,bx,by,140,t%1);
+    }
+    if (Book.finale && !this.out) {
+      Parade.crown(c,bx,by-25,29);
+      if (t>3) Book.finger(c,bx,by,clamp(.46*W,120,200),t%1);
+    }
     const hz = F.z * (L.up ? .34 : .42), hx = Math.max(EDGE + hz * .4, W / 2 - .64 * F.z); Hero.draw(c, hx, foot + F.z * .03 - hz * .42, hz, { look: [W / 2, F.y] });                         // in front, so that no tail or wing hides him
-    if (F.isNew && !this.out) say(c, 'новий друг!', W / 2, F.ty, Math.min(F.np * (L.low ? .8 : .72), (W-152)*100/wide('новий друг!',100)), 'gold', back((t - .3) * 2) * (1 + .03 * Math.sin(T * 5))); const k = back((t - .8) * 2.6); if (k > 0) { const b = F.b[0]; shine(c, b.x, b.y, F.r * 1.7, .3 + .15 * Math.sin(T * 4)); c.save(); c.translate(b.x, b.y); c.scale(k, k); disc(c, 0, 0, F.r, 'next', { id: 'next' }); c.restore(); if (this.next) { const q = F.b[1], z = F.r * 1.75, i = Sums.LEVELS.indexOf(this.next); shine(c, q.x, q.y, z, .5); face(c, SIGN[this.next.id] || '', q.x, q.y, z * k, i, .6); } }
+    if (F.isNew && !this.out) {
+      const n = friends().filter(p => Store.d.f[p.id]).length, total = friends().length;
+      const txt = (n === total ? 'Усі друзі! ' : 'Новий друг! ') + n + '/' + total;
+      const size = Math.min(F.np * (L.low ? .8 : .72), (W-160)*100/wide(txt,100));
+      say(c, txt, W/2, F.ty, size, 'gold', back((t-.3)*2));
+      if(n === total) {
+        for (const dir of [-1,1]) put(c,bit('star','#ffd75e'), W/2+dir*F.z*.46,F.y-F.z*.32,1.45+.1*Math.sin(3*T), dir*.2);
+        shine(c, bx, by, 46, .25+.15*Math.sin(T*4));
+      }
+    } const k = back((t - .8) * 2.6); if (k > 0) { const b = F.b[0]; shine(c, b.x, b.y, F.r * 1.7, .3 + .15 * Math.sin(T * 4)); c.save(); c.translate(b.x, b.y); c.scale(k, k); disc(c, 0, 0, F.r, 'next', { id: 'next' }); c.restore(); if (this.next) { const q = F.b[1], z = F.r * 1.75, i = Sums.LEVELS.indexOf(this.next); shine(c, q.x, q.y, z, .5); face(c, SIGN[this.next.id] || '', q.x, q.y, z * k, i, .6);
+      if (i<3 && k>.85) {
+        const px=F.r*.51;
+        for (const [x,id] of [[b.x,this.lvl],[q.x,this.next.id]]) {
+          const y=q.y+F.r*.74;
+          panel(c,x-F.r*.94,y-px*.68,F.r*1.88,px*1.36,px*.65,INK);
+          say(c,'0…'+id.slice(1),x,y,px,'pale');
+        }
+      } } }
   },
 };
 
@@ -4835,15 +4994,40 @@ const ORDER = ['lis', 'more', 'zyma', 'hmary', 'pechera', 'dahy'];
 /* names of the little scenes: two in every landscape */
 const SCENES = { lis1: 'сова в дуплі', lis2: 'мишка вдома', more1: 'перлина', more2: 'восьминіжка', zyma1: 'сердечка', zyma2: 'зайчик у снігу', hmary1: 'хмаринка', hmary2: 'зірка у відрі', pechera1: 'кристали', pechera2: 'вагонетка', dahy1: 'сова у вікні', dahy2: 'сажотрус' };
 const HUES = { lis: '96,170,140', more: '80,160,215', zyma: '150,170,235', hmary: '225,150,205', pechera: '165,115,225', dahy: '225,160,110' };
+function secretCards() {
+  const dg = Array.from({ length: 10 }, (_, i) => 'dg_' + i).filter(i => PICS[i]).map(i => ({ id: i, name: PICS[i].name, pic: i }));
+  const sec = ORDER.filter(i => WORLDS[i]).flatMap(w => [1, 2].map(n => ({ id: w + n, name: SCENES[w + n], w })));
+  return [...SECRETS.map(([id,name]) => ({id,name})), ...dg, ...sec];
+}
+const secretIds = secretCards().map(o=>o.id);
 const Book = {
   btns: [], tab: 0, y: 0, v: 0, big: null,
-  enter() { this.y = this.v = 0; this.big = this.held = null; this.t0 = T; this.layout(); }, resize() { this.layout(); this.y = clamp(this.y, 0, this.max); }, leave() {},
+  enter() { this.y = this.v = 0; this.big = this.held = null; this.t0 = T; this.layout();
+    if (this.complete && this.finale) {
+      this.finale=false; this.seek=false; this.photo(); return;
+    }
+    if (this.seek) { this.firstMissing(); this.seek = false; }
+  },
+  photo() { Snd.win(); go(Parade); },
+  firstMissing() {
+    const a = this.sets[this.tab], o = a.find(o => !o.on);
+    this.y = o ? clamp(o.y0, 0, this.max) : 0;
+    this.v = 0; this.t0 = T;
+  },
+  resize() { this.layout(); this.y = clamp(this.y, 0, this.max); }, leave() {},
   layout() {
     const m = 14, r = clamp(Math.min(W, H) * .058, 21, 30), L = this.L = { r, m }, cols = L.cols = H < 460 || W >= 900 ? 6 : W >= 560 ? 4 : 3, g = L.g = clamp(W * .016, 9, 18), wd = Math.min(W - 2 * m, 1060); L.head = m * 2 + r * 2; L.top = L.head + g; L.cw = (wd - g * (cols - 1)) / cols; L.lab = clamp(L.cw * .125, 13, 21); L.ch = L.cw + L.lab * 1.7; L.x0 = (W - wd) / 2;
-    const F = Object.keys(Store.d.f), S = Object.keys(Store.d.s), dg = Array.from({ length: 10 }, (_, i) => 'dg_' + i).filter(i => PICS[i]).map(i => ({ id: i, name: PICS[i].name, pic: i })), sec = ORDER.filter(i => WORLDS[i]).flatMap(w => [1, 2].map(n => ({ id: w + n, name: SCENES[w + n], w }))), late = a => (x, y) => a.indexOf(y.id) - a.indexOf(x.id);
-    this.sets = [friends().sort((a, b) => ORDER.indexOf(a.world) - ORDER.indexOf(b.world)).map(p => ({ id: p.id, name: p.name, pic: p.id, w: p.world, on: !!Store.d.f[p.id] })).sort(late(F)), [...SECRETS.map(([id, name]) => ({ id, name })), ...dg, ...sec].map(o => ({ ...o, sec: 1, on: !!Store.d.s[o.id] })).sort(late(S))];
+    const F = Object.keys(Store.d.f), S = Object.keys(Store.d.s), late = a => (x,y) => a.indexOf(y.id)-a.indexOf(x.id);
+    this.sets = [friends().sort((a, b) => ORDER.indexOf(a.world) - ORDER.indexOf(b.world)).map(p => ({ id: p.id, name: p.name, pic: p.id, w: p.world, on: !!Store.d.f[p.id] })).sort(late(F)), secretCards().map(o => ({ ...o, sec: 1, on: !!Store.d.s[o.id] })).sort(late(S))];
+    this.complete = this.sets.every(a=>a.every(o=>o.on));
+    this.last = this.sets[this.tab].filter(o=>!o.on);
     for (const A of this.sets) { let y = 0; A.forEach((o, i) => { const c = i % cols; o.x = L.x0 + c * (L.cw + g); o.y0 = y; o.h = L.ch; if (c === cols - 1 || i === A.length - 1) y += L.ch + g; }); A.end = y; A.px = Math.min(L.lab, ...A.map(o => L.cw * .87 / wide(o.name, 1))); }
     this.max = Math.max(0, L.top + this.sets[this.tab].end - g + m - H); L.tw = Math.min(182, (W - 2 * m - 2 * r - 18) / 2); L.mid = Math.max(W / 2, m + 2 * r + L.tw + 15); this.btns = [{ id: 'x', x: m + r, y: m + r, r: r + 8, tap: () => { Snd.page(); go(Home); } }];
+    if (this.complete) {
+      L.mid=W/2; L.tw=Math.min(182,(W-2*(m+2*r+10)-8)/2);
+      this.photoButton={ id:'photo',x:W-m-r,y:m+r,r,tap:()=>this.photo() };
+      this.btns.push(this.photoButton);
+    }
   },
   /* a little scene lives inside its landscape: that one is painted once, very small, to ask for it; one landscape in a frame at most */
   scene(o, clue = false) {
@@ -4874,6 +5058,11 @@ const Book = {
   },
   card(c, o, x, y) {
     const L = this.L, z = L.cw, q = z * .14; if (o.on) { panel(c, x, y, z, o.h, q, `rgba(${HUES[o.w] || '190,170,240'},.42)`); c.save(); c.strokeStyle = 'rgba(255,248,226,.5)'; c.lineWidth = 2; c.beginPath(); rrect(c, x + 1, y + 1, z - 2, o.h - 2, q - 1); c.stroke(); c.restore(); } else { panel(c, x, y, z, o.h, q, 'rgba(22,13,70,.4)'); panel(c, x, y, z, o.h, q, `rgba(${HUES[o.w] || '170,150,230'},.13)`); }
+    if (!o.on && this.last.length<=3) {
+      c.save(); c.strokeStyle='#ffdc7c'; c.lineWidth=2.5;
+      c.globalAlpha=.72+.25*Math.sin(T*3);
+      c.beginPath(); rrect(c,x+1,y+1,z-2,o.h-2,q); c.stroke(); c.restore();
+    }
     const p = z * (o.on || o.sec ? .9 : .84); if (o.pic && !o.sec) { const key = `p|${o.pic}|${Math.round(p)}|${o.on ? 'full' : 'shade'}`; if (!Cache.has(key) && ++this.fresh > 2) return; } this.icon(c, o, x + z / 2, y + (o.on ? z * .5 : o.h / 2), p); if (!o.on && !o.sec) this.mystery(c,x+z*.82,y+o.h*.8,z*.25); if (o.on) say(c, o.name, x + z / 2, y + z + L.lab * .6, this.sets[this.tab].px, 'pale');
   },
   draw(c, dt) {
@@ -4883,12 +5072,28 @@ const Book = {
     ['друзі', 'секрети'].forEach((title, i) => {
       const on = this.tab === i, items = this.sets[i], w = L.tw, x = L.mid + (i ? 3 : -3 - w), y = L.m + L.r, r = L.r;
       panel(c, x, L.m, w, 2 * r, r, on ? '#fff4cf' : 'rgba(255,255,255,.16)');
-      const txt = title + ' ' + items.filter(o => o.on).length, z = Math.min(r * 1.7, w * .33);
+      const n = items.filter(o => o.on).length;
+      const txt = (w > 157 ? title + ' ' : '') + n + '/' + items.length, z = Math.min(r * 1.7, w * .31);
       const px = Math.floor(Math.min(r * .8, (w - z - 14) / wide(txt, 1))), left = x + (w - z - 4 - wide(txt, px)) / 2;
-      if (i) this.mystery(c, left + z / 2, y, z);
+      if (i && n === items.length) put(c, bit('star','#ffbb39'),left+z/2,y,z/21);
+      else if (i) this.mystery(c, left + z / 2, y, z);
       else put(c, pic(PICS.f_kotyk ? 'f_kotyk' : (this.sets[0][0] || {}).pic, z, 'full'), left + z / 2, y);
       say(c, txt, left + z + 4 + wide(txt, px) / 2, y, px, on ? 'ink' : 'pale');
     });
+    if (this.max > 0) {
+      const rail = H-L.top-L.m, bar = Math.max(26,rail*rail/(rail+this.max));
+      panel(c,W-9,L.top,5,rail,2.5,'rgba(20,10,64,.35)');
+      panel(c,W-9,L.top+clamp(this.y/this.max)*(rail-bar),5,bar,2.5,'#ffdf89');
+    }
+    if (this.last.length && this.last.length<=3 && !this.big && !this.held && T-this.t0>3.5 && (T-this.t0)%6>3.5) {
+      const o = this.last.find(o=>o.y>L.head-6 && o.y+o.h*.82<H);
+      if(o) this.finger(c,o.x+L.cw*.54,o.y+o.h*.5,Math.min(200,L.cw*1.6),(T-this.t0)%1);
+    }
+    if (this.complete) {
+      const q=this.photoButton;
+      panel(c,q.x-q.r,q.y-q.r,q.r*2,q.r*2,q.r,'#ffda71');
+      Parade.crown(c,q.x,q.y,q.r*1.58);
+    }
     if (this.big) this.detail(c, this.big);
     disc(c, L.m + L.r, L.m + L.r, L.r, 'x', { id: 'x', dark: 1 });
   },
@@ -4913,7 +5118,9 @@ const Book = {
   },
   // Finger tip, with one expanding ring for each tap.
   finger(c, x, y, z, u) {
-    c.save(); c.translate(x, y); c.scale(z / 100, z / 100);
+    // The fingertip stays on the target. Point into the screen near an edge.
+    c.save(); c.translate(x,y);
+    c.scale((x+z*.3>W ? -1 : 1)*z/100,(y+z*.36>H ? -1 : 1)*z/100);
     c.globalAlpha = 1 - u; c.strokeStyle = '#fff4ae'; c.lineWidth = 1.8;
     c.beginPath(); c.arc(0, 0, 4 + u * 13, 0, TAU); c.stroke(); c.globalAlpha = 1;
     const lift = Math.sin(u * Math.PI) ** 2;
@@ -4981,15 +5188,19 @@ const Book = {
     c.restore();
   },
   hint(c, b) {
-    const o = b.o, t = T - b.t, x = W / 2, z = Math.min(W * .8, H * .56, 340);
+    const o = b.o, t = T - b.t, x = W / 2, z = Math.min(W * .8, H * (o.sec ? .46 : .56), 340);
     const labels = { loskit: 'Полоскочи Блимчика 5 разів', misyats: 'Торкнись місяця 5 разів', suziria: 'Торкнись неба 5 разів', zirka: 'Злови зірку в небі', chainyk: 'Злови чайник у грі', melodiia: 'Торкнись усіх літер' };
     const places = { lis: 'у лісі', more: 'в морі', zyma: 'у снігу', hmary: 'у хмарах', pechera: 'у печері', dahy: 'на дахах' };
     const title = !o.sec ? 'Засвіти 8 ліхтариків' : o.w ? 'Шукай ' + places[o.w] : labels[o.id] || 'Торкнись цифри в прикладі';
     const px = Math.min(33, H * .074, W * .88 / wide(title, 1));
     if (o.sec) {
-      const y = H * .46;
+      const y = H * .387;
       b.demo={x,y,z}; shine(c, x, y, z * .82, .23); this.clue(c, o, x, y, z, t);
-      say(c, title, x, y + .58 * z + px, px, 'big');
+      say(c, title, x, y + .58 * z + px*.72, px, 'big');
+      const r = clamp(H * .077, 23, 42);
+      b.play = { x, y: Math.min(H - r - 12, y + .58*z + 1.65*px + r + 12), r };
+      shine(c,x,b.play.y,r*1.8,.45);
+      disc(c,x,b.play.y,r,'next');
       return;
     }
     const r = clamp(H * .084, 24, 42), y = H / 2 - r * .72, a = z * .112, n = b.kept ? b.kept.n : 0;
@@ -5000,25 +5211,23 @@ const Book = {
       if (i < lit) shine(c, xx, yy, a * 1.2, .65); else c.globalAlpha = .38;
       put(c, paper(i % 5, +(i < lit), a), xx, yy); c.globalAlpha = 1;
     }
-    // The world determines which friend wakes. A wrapped surprise promises no particular animal.
-    const xx=x+z*.31, size=z*.36;
-    if (lit===8) shine(c,xx,y,z*.37,.68);
-    c.save(); c.translate(xx,y); c.scale(size/100,size/100);
-    panel(c,-42,-20,84,66,8,'#ed6486');
-    panel(c,-47,-31,94,19,5,'#ff9b9b');
-    panel(c,-9,-31,18,77,3,'#ffcf58');
-    c.strokeStyle='#ffdd73'; c.lineWidth=7; c.lineCap='round';
-    for(const dir of [-1,1]){
-      c.beginPath(); c.moveTo(0,-33);
-      c.bezierCurveTo(9*dir,-64,45*dir,-60,20*dir,-37);
-      c.lineTo(0,-33); c.stroke();
-    }
-    this.mystery(c,0,12,54);
-    c.restore();
+    // This is the same outline the player will see on the lantern trail.
+    const xx=x+z*.31, size=z*.38;
+    shine(c,xx,y,size*.9,lit===8 ? .84 : .36);
+    put(c,pic(o.id,size,'shade'),xx,y,lit===8 ? 1.06 : 1);
+    this.mystery(c,xx+size*.34,y+size*.33,size*.34);
+    b.demo = { x, y, z };
     c.strokeStyle = '#fff4cf'; c.lineWidth = z * .019; c.lineJoin = c.lineCap = 'round'; c.beginPath();
     c.moveTo(x, y); c.lineTo(x + z * .08, y); c.moveTo(x + z * .04, y - z * .04); c.lineTo(x + z * .08, y); c.lineTo(x + z * .04, y + z * .04); c.stroke();
-    b.play = { x, y: y + z * .3 + r, r };
-    shine(c, x, b.play.y, r * 1.8, .42); disc(c, x, b.play.y, r, 'next');
+    const level=b.kept?.lvl || Store.d.lvl;
+    const label=level[0]==='d' && level!=='dil' ? '0…'+level.slice(1) : SIGN[level];
+    const bw=r*2.7;
+    b.play = { x:x+bw*.38, y: y + z * .3 + r, r, left:x-bw*.86 };
+    const aa=b.play;
+    panel(c,aa.left,aa.y-.79*r,aa.x-aa.left,1.58*r,.79*r,'#ffd46f');
+    say(c,label,x-bw*.39,aa.y,r*.54,'ink');
+    shine(c,aa.x,aa.y,r*1.8,.42); disc(c,aa.x,aa.y,r,'next');
+
   },
   detail(c, b) {
     const o = b.o, t = back((T - b.t) * 2.6), zz = b.z = Math.min(W * .84, H * .7), px = clamp(H * .06, 24, 50), y = b.y = H * .44;
@@ -5047,16 +5256,23 @@ const Book = {
     if (this.big) {
       const b = this.big, a = b.play;
       if (Math.hypot(p.x - L.m - L.r, p.y - L.m - L.r) < L.r + 8) return this.key('back');
-      if (a && Math.hypot(p.x - a.x, p.y - a.y) < a.r + 10) {
-        const lvl = b.kept && b.kept.lvl;
-        Play.lvl = Sums.LEVELS.some(l => l.id === lvl) ? lvl : Store.d.lvl;
-        Snd.good(0); go(Play); return;
-      }
-      if (b.demo && Math.abs(p.x-b.demo.x)<b.demo.z*.58 && Math.abs(p.y-b.demo.y)<b.demo.z*.58) {
-        if (['misyats','loskit','melodiia','suziria','zirka'].includes(b.o.id)) {
-          Home.follow=b.o.id; Snd.page(); go(Home);
-          if (Home.follow==='zirka') Home.st.nextStar=T+1.4;
-        } else { b.t=T; Snd.tap(); Fx.burst(p.x,p.y,5); }
+      const d = b.demo;
+      if ((a && (Math.hypot(p.x-a.x,p.y-a.y)<a.r+10 ||
+          (p.x>=a.left && p.x<a.x && Math.abs(p.y-a.y)<a.r))) ||
+          (d && Math.abs(p.x-d.x)<d.z*.6 && Math.abs(p.y-d.y)<d.z*.6)) {
+        const o = b.o;
+        if (!o.sec) {
+          Play.lvl = b.kept?.lvl || Store.d.lvl;
+          Play.request = o.id;
+          Snd.good(0); go(Play);
+        } else {
+          Snd.page();
+          if (o.w || o.pic || o.id === 'chainyk') {
+            Hunt.target = o; go(Hunt);
+          } else {
+            Home.follow = o.id; go(Home);
+          }
+        }
         return;
       }
       if (b.o.on && !b.o.sec && Math.hypot(p.x - W / 2, p.y - b.y) < b.z * .49) {
@@ -5064,9 +5280,203 @@ const Book = {
       }
       this.key('back'); return;
     }
-    if (p.y < L.head) { const i = p.x > L.mid ? 1 : 0; if (Math.abs(p.x - L.mid) < L.tw + 8 && i !== this.tab) { this.tab = i; this.y = 0; this.layout(); Snd.page(); } return; }
+    if (p.y < L.head) { const i = p.x > L.mid ? 1 : 0; if (Math.abs(p.x - L.mid) < L.tw + 8 ) {
+      const same = i === this.tab, before = this.y;
+      this.tab = i; this.layout(); this.firstMissing();
+      if (same && Math.abs(before-this.y)<2) this.y=0;
+      Snd.page(); } return; }
     const o = this.sets[this.tab].find(o => p.x > o.x && p.x < o.x + L.cw && p.y > o.y && p.y < o.y + o.h); if (!o) return; this.show(o);
   },
+};
+
+/* A visit from a secret card. No lesson is created, completed or discarded.
+   Use the real landscapes and their touch handlers without the answer lanterns. */
+const Hunt = {
+  enter() {
+    const o = this.target;
+    Ahead.drop();
+    if (Home.st) { Home.st.free(); Home.st = null; }
+    if (Play.st) { Play.st.free(); Play.st = null; }
+    this.st = new Stage(WORLDS[o.w] || WORLDS.lis || nextWorld(1), Math.floor(Math.random()*2e9));
+    this.st.all = .86;
+    this.st.nextStar = Infinity;
+    this.t0 = T; this.miss = 0; this.won = null;
+    if (o.pic) {
+      // The requested digit occurs exactly once in a true equation.
+      const n = Number(o.id.slice(-1));
+      const variants = [];
+      for (let a=0;a<=9;a++) for (let b=0;b<=9-a;b++) {
+        if (a===b || !a && n || !b && n) continue;
+        const row = [a,'+',b,'=',a+b];
+        if (row.filter(d=>d===n).length===1) variants.push(row);
+      }
+      this.row = pick(variants) || [1,'+',n,'=',n+1];
+    }
+    this.layout();
+  },
+  back() { Snd.page(); Book.tab=1; Book.seek=true; go(Book); },
+  layout() {
+    this.st.moon = null;
+    const r = this.r = clamp(Math.min(W,H)*.068,23,34);
+    this.btns = [{ id:'x', x:r+14, y:r+14, r:r+6, tap:()=>this.back() }];
+    if (this.won) this.albumButton();
+    this.z = Math.min(W*.163, H*.213, 116);
+    this.tokens = this.target.pic ? this.row.map((d,i)=>({d,x:W/2+(i-2)*this.z*1.11,y:H*.53})) : [];
+  },
+  albumButton() {
+    this.btns.push({id:'album',x:W/2,y:H-this.r-20,r:this.r*1.25,tap:()=>{ if(T-this.won>.38)this.back(); }});
+  },
+  resize() { this.st.size(); this.layout(); },
+  leave() { this.st.free(); this.st = null; },
+  key(k) { if (k==='ok' && this.won) { this.back(); return true; } return false; },
+  down() {}, move() {}, cancel() {},
+  up(p) {
+    if (p.far) return;
+    const x = p.x, y = p.y;
+    if (this.won) {
+      if (T-this.won>.38 && y>H-this.r*3.7 && Math.abs(x-W/2)<this.r*3.4) this.back();
+      else if (this.target.w) this.st.touch(x,y);
+      return;
+    }
+    const o = this.target, focus = this.focus;
+    if (!focus) return;
+    if (o.w) {
+      // A second, different hiding place in the same scene can also be found.
+      const hit = this.st.touch(x,y);
+      if (hit && !Store.d.s[o.id]) return;
+    } else if (Math.abs(x-focus.x)<focus.r && Math.abs(y-focus.y)<focus.r) {
+      found(o.id); Snd.magic(); Fx.burst(x,y,15);
+    }
+    if (Store.d.s[o.id]) {
+      this.won=T;
+      this.albumButton();
+    } else {
+      this.miss++; Snd.tap(); Fx.burst(x,y,4,{v:.42});
+    }
+  },
+  draw(c,dt) {
+    const o=this.target, r=this.r, age=T-this.t0, z=this.z, y=r+14, beat=.5+.5*Math.sin(T*4);
+    this.st.draw(c,dt); Air.draw(c,dt);
+    const badge = 2.45*r;
+    shine(c,W/2,y,2.1*r,.46);
+    panel(c,W/2-badge/2,y-badge/2,badge,badge,badge/2,'#fff4c9');
+    panel(c,W/2-1.12*r,y-1.12*r,2.24*r,2.24*r,1.12*r,'#392d83');
+    if (this.won) Book.icon(c,{...o,on:true},W/2,y,r*2.27);
+    else Book.clue(c,o,W/2,y,r*2.19);
+    disc(c,r+14,y,r,'x',{id:'x',dark:1});
+    if (o.w) {
+      const s=this.st.secrets.find(s=>s.id===o.id);
+      if (s) this.focus = { x:s.px, y:s.py, r:Math.max(34,85*s.pk) };
+    } else if (o.pic) {
+      panel(c,W/2-2.81*z,H*.53-z*.78,5.62*z,1.56*z,.32*z,'rgba(28,16,83,.84)');
+      for(const d of this.tokens) {
+        const goal = 'dg_'+d.d===o.id;
+        if (goal) this.focus = {x:d.x,y:d.y,r:z*.56};
+        if (goal && this.won) put(c,pic(o.id,z*1.28),d.x,d.y,back((T-this.won)*3));
+        else say(c,d.d,d.x,d.y,z*.91,'big');
+      }
+    } else {
+      const t = (this.won || T)-this.t0, size=clamp(Math.min(H,W)*.26,70,140);
+      const x=W/2+Math.sin(t*1.09-.7)*(W*.5-size*.62), yy=H*(.5+.105*Math.sin(t*1.92));
+      this.focus={x,y:yy,r:size*.62};
+      shine(c,x,yy,size*.95,.5);
+      put(c,pic('x_tea',size),x,yy,1,this.won ? -.72 : Math.sin(T*3)*.1);
+      if (this.won) for(let i=0;i<6;i++) put(c,bit('dot','#ffe994'),x-size*.5,yy+size*(.16+((T*1.3+i/6)%1)*.56),.85);
+    }
+    if (this.won) {
+      const yy = H-r-20, w = r*6.35;
+      panel(c,W/2-w/2,yy-r*1.1,w,r*2.2,r*1.1,'#fff4c9');
+      bookIcon(c,W/2-2*r,yy,r*.96);
+      put(c,bit('star','#ffb835'),W/2-.59*r,yy,r/15);
+      say(c,secretScore(),W/2+1.28*r,yy,r*.81,'ink');
+    } else if (this.focus && (age>3.5 || this.miss)) {
+      const f=this.focus;
+      shine(c,f.x,f.y,Math.min(f.r*1.6,100),beat*.45);
+      if (age>7 || this.miss>=2) Book.finger(c,f.x,f.y,clamp(W*.52,140,220),age%1);
+    }
+  },
+};
+
+/* A keepsake at the end of both collections. All the friends fit on one screen. */
+const Parade = {
+  crown(c,x,y,z) {
+    c.save(); c.translate(x,y); c.scale(z/100,z/100);
+    c.lineCap=c.lineJoin='round'; c.lineWidth=6;
+    c.strokeStyle='#823957'; c.fillStyle='#ffc232';
+    c.beginPath(); c.moveTo(-34,30); c.lineTo(-45,-23); c.lineTo(-19,-6);
+    c.lineTo(0,-35); c.lineTo(19,-6); c.lineTo(45,-23); c.lineTo(34,30);
+    c.closePath(); c.fill(); c.stroke();
+    c.beginPath(); c.moveTo(-34,17); c.lineTo(34,17); c.stroke();
+    for(const s of [-1,0,1]){
+      c.beginPath(); c.arc(s*44,s?-23:-35,7,0,TAU);
+      c.fillStyle='#fff7bd'; c.fill(); c.stroke();
+    }
+    c.fillStyle='#ee507f'; c.beginPath(); c.arc(0,0,7,0,TAU); c.fill();
+    c.restore();
+  },
+  enter() {
+    this.t0=T; this.group=friends().sort((a,b)=>ORDER.indexOf(a.world)-ORDER.indexOf(b.world)).map(p=>({p,t:-10}));
+    this.resize(); Fx.rain(18,'star');
+  },
+  resize() {
+    const r=this.r=clamp(.06*Math.min(W,H),21,34);
+    this.btns=[{id:'x',x:14+r,y:14+r,r:r+6,tap:()=>{ Snd.page(); go(Book); }}];
+    const cols=this.cols=W<.82*H?4:W>H*1.46?8:6;
+    this.rows=Math.ceil(this.group.length/cols);
+    const top=this.top=Math.max(r*2+28,H*.22);
+    const cell=this.cell=Math.min((W-20)/cols,(H-top-10)/this.rows);
+    const y0=(H+top-10-cell*this.rows)/2;
+    this.group.forEach((p,i)=>{
+      p.x=W/2+(i%cols-(cols-1)/2)*cell;
+      p.y=y0+(Math.floor(i/cols)+.49)*cell;
+    });
+  },
+  leave() {}, down() {}, move() {}, cancel() {},
+  up(p) {
+    if(p.far) return;
+    const f=this.group.find(o=>Math.abs(p.x-o.x)<this.cell*.5 && Math.abs(p.y-o.y)<this.cell*.5);
+    if (f) { f.t=T; Snd.kal(this.group.indexOf(f)%11); Fx.burst(f.x,f.y,7,{k:'heart',col:'#ff91bc'}); }
+    else if (p.y<this.top) { Fx.rain(34,'star'); Hero.cheer(2); Snd.win(); }
+  },
+  draw(c) {
+    const t=T-this.t0, z=this.cell;
+    const bg=c.createLinearGradient(0,0,0,H);
+    bg.addColorStop(0,'#1d175e'); bg.addColorStop(.59,'#6545a8'); bg.addColorStop(1,'#d780aa');
+    c.fillStyle=bg; c.fillRect(0,0,W,H);
+    for(let i=0;i<36;i++) {
+      c.globalAlpha=.42+.22*Math.sin(2*T+i);
+      put(c,bit('star','#fff0ad'),W*((i*.5337)%1),H*((i*.827)%1),.22+(i%5)*.06,T*.3+i);
+    }
+    c.globalAlpha=1;
+    const r=this.r,x=W/2, y=this.top*.56, hero=Math.min(this.top*.83,W*.23);
+    shine(c,x,y,hero*1.3,.76);
+    Hero.draw(c,x,y,hero,{look:lastTouch()});
+    this.crown(c,x,y-hero*.405,hero*.37);
+    const px=Math.min(W*.056,r*.98), spread=Math.min(W*.29,hero*1.13);
+    for (const dir of [-1,1]) {
+      const xx=x+dir*spread, yy=y+Math.min(hero*.24,15);
+      panel(c,xx-px*1.79,yy-px*.75,px*3.58,px*1.5,px*.75,INK);
+      say(c,dir===1?secretScore():this.group.length+'/'+this.group.length,xx,yy,px,'pale');
+      if (dir>0) put(c,bit('star','#ffd679'),xx,yy-px*1.44,px/15,.18);
+      else this.crown(c,xx,yy-px*1.45,px*1.5);
+    }
+    for(let i=0;i<this.rows;i++){
+      const q=this.group[i*this.cols], w=this.cols*z;
+      panel(c,x-w/2,q.y+.23*z,w,z*.28,z*.14,'rgba(47,21,96,.46)');
+      panel(c,x-w/2,q.y+.22*z,w,z*.22,z*.11,'rgba(255,226,170,.48)');
+    }
+    let painted=0;
+    for (const [i,q] of this.group.entries()) {
+      const size=Math.round(z*.93);
+      if (!Cache.has('p|'+q.p.id+'|'+size+'|full') && ++painted>3) continue;
+      const jump=clamp(1-(T-q.t)*1.62), scale=back((t-.037*i)*3);
+      if (scale<=0) continue;
+      const bob=Math.sin(T*2.1+i*2.3);
+      shine(c,q.x,q.y,z*.62,.35,HUES[q.p.world]);
+      put(c,pic(q.p.id,size,'full'),q.x,q.y+z*(.018*bob-.23*Math.sin(Math.PI*jump)),scale*(1+jump*.19),bob*.038+jump*.14);
+    }
+    disc(c,14+r,14+r,r,'x',{id:'x',dark:1});
+  }
 };
 
 /* One canvas, one screen at a time, fingers. */
@@ -5075,7 +5485,7 @@ const newCanvas = (w, h) => { const c = document.createElement('canvas'); c.widt
 let lastP = null; const lastTouch = () => (lastP && T - lastP[2] < 2.5 ? lastP : null);
 function go(s) {
   free(still); still = null; if (scr) try { const s0 = newCanvas(main.width, main.height); s0.getContext('2d').drawImage(main, 0, 0); still = s0; } catch (e) { /* no fade */ }
-  try { if (scr) scr.leave(); } catch (e) { console.error(e); } scr = s; Fx.a = []; pressed = ''; for (const p of ptrs.values()) p.dead = 1; s.enter(); stillT = goT = T;
+  try { if (scr) scr.leave(); } catch (e) { console.error(e); } scr = s; Fx.a = []; Note.t = -9; pressed = ''; for (const p of ptrs.values()) p.dead = 1; s.enter(); stillT = goT = T;
 }
 /* a slow device gets a coarser picture instead of a slow game: 2, 1.5, 1.15 points of the screen */
 const Pace = { cap: 2, n: 0, s: 0, half: 0, js: 0, see(d, js) { if (document.hidden || d > 400 || T - stillT < 1.5) return; this.n++; this.s += d; this.js += js || 0; if (d > 31 && d < 36) this.half++; if (this.n >= 100) { const saving = this.half > .85 * this.n && this.js / this.n < 10; if (this.s / this.n > 25 && !saving && DPR > 1.2) {   // an even 30 a second is the phone saving power, not a slow game
@@ -5101,6 +5511,8 @@ function down(e) {
   const o = [...ptrs.values()].find(o => !o.dead); if (o) { p.dead = 1; p.by = o.id; } if (T - goT < .45) p.dead = 1; ptrs.set(e.pointerId, p); if (!p.dead) press(p, q);
 }
 function press(p, q) {
+  // Keep a moving hint under the fingertip even when a button is behind it.
+  if (scr===Home && (p.guide=Home.guided(q))) return;
   const b = !(scr === Book && scr.big) && scr.btns.filter(b => Math.hypot(b.x - q.x, b.y - q.y) < b.r).sort((a, b) => Math.hypot(a.x - q.x, a.y - q.y) - Math.hypot(b.x - q.x, b.y - q.y))[0]; if (b) { p.btn = b; pressed = b.id; return; } scr.down(p);
 }
 function move(e) { const p = ptrs.get(e.pointerId); if (!p) return; e.preventDefault(); const q = pos(e); p.x = q.x; p.y = q.y; lastP = [q.x, q.y, T]; if (Math.hypot(q.x - p.x0, q.y - p.y0) > 14) p.far = 1; if (p.dead) return; if (p.btn) { pressed = Math.hypot(p.btn.x - q.x, p.btn.y - q.y) < p.btn.r * 1.5 ? p.btn.id : ''; return; } scr.move(p); }

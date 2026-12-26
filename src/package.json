@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs .. && node tools/icon.mjs ..",
-    "test": "node tools/math.mjs && node tools/page.mjs"
+    "test": "node tools/math.mjs && node tools/page.mjs",
+    "test:collection": "node tools/pictures.mjs && node tools/guides.mjs && node tools/collection.mjs"
   },
   "devDependencies": {
     "@napi-rs/canvas": "^1.2.1",

@@ -3,15 +3,40 @@ const ORDER = ['lis', 'more', 'zyma', 'hmary', 'pechera', 'dahy'];
 /* names of the little scenes: two in every landscape */
 const SCENES = { lis1: 'сова в дуплі', lis2: 'мишка вдома', more1: 'перлина', more2: 'восьминіжка', zyma1: 'сердечка', zyma2: 'зайчик у снігу', hmary1: 'хмаринка', hmary2: 'зірка у відрі', pechera1: 'кристали', pechera2: 'вагонетка', dahy1: 'сова у вікні', dahy2: 'сажотрус' };
 const HUES = { lis: '96,170,140', more: '80,160,215', zyma: '150,170,235', hmary: '225,150,205', pechera: '165,115,225', dahy: '225,160,110' };
+function secretCards() {
+  const dg = Array.from({ length: 10 }, (_, i) => 'dg_' + i).filter(i => PICS[i]).map(i => ({ id: i, name: PICS[i].name, pic: i }));
+  const sec = ORDER.filter(i => WORLDS[i]).flatMap(w => [1, 2].map(n => ({ id: w + n, name: SCENES[w + n], w })));
+  return [...SECRETS.map(([id,name]) => ({id,name})), ...dg, ...sec];
+}
+const secretIds = secretCards().map(o=>o.id);
 const Book = {
   btns: [], tab: 0, y: 0, v: 0, big: null,
-  enter() { this.y = this.v = 0; this.big = this.held = null; this.t0 = T; this.layout(); }, resize() { this.layout(); this.y = clamp(this.y, 0, this.max); }, leave() {},
+  enter() { this.y = this.v = 0; this.big = this.held = null; this.t0 = T; this.layout();
+    if (this.complete && this.finale) {
+      this.finale=false; this.seek=false; this.photo(); return;
+    }
+    if (this.seek) { this.firstMissing(); this.seek = false; }
+  },
+  photo() { Snd.win(); go(Parade); },
+  firstMissing() {
+    const a = this.sets[this.tab], o = a.find(o => !o.on);
+    this.y = o ? clamp(o.y0, 0, this.max) : 0;
+    this.v = 0; this.t0 = T;
+  },
+  resize() { this.layout(); this.y = clamp(this.y, 0, this.max); }, leave() {},
   layout() {
     const m = 14, r = clamp(Math.min(W, H) * .058, 21, 30), L = this.L = { r, m }, cols = L.cols = H < 460 || W >= 900 ? 6 : W >= 560 ? 4 : 3, g = L.g = clamp(W * .016, 9, 18), wd = Math.min(W - 2 * m, 1060); L.head = m * 2 + r * 2; L.top = L.head + g; L.cw = (wd - g * (cols - 1)) / cols; L.lab = clamp(L.cw * .125, 13, 21); L.ch = L.cw + L.lab * 1.7; L.x0 = (W - wd) / 2;
-    const F = Object.keys(Store.d.f), S = Object.keys(Store.d.s), dg = Array.from({ length: 10 }, (_, i) => 'dg_' + i).filter(i => PICS[i]).map(i => ({ id: i, name: PICS[i].name, pic: i })), sec = ORDER.filter(i => WORLDS[i]).flatMap(w => [1, 2].map(n => ({ id: w + n, name: SCENES[w + n], w }))), late = a => (x, y) => a.indexOf(y.id) - a.indexOf(x.id);
-    this.sets = [friends().sort((a, b) => ORDER.indexOf(a.world) - ORDER.indexOf(b.world)).map(p => ({ id: p.id, name: p.name, pic: p.id, w: p.world, on: !!Store.d.f[p.id] })).sort(late(F)), [...SECRETS.map(([id, name]) => ({ id, name })), ...dg, ...sec].map(o => ({ ...o, sec: 1, on: !!Store.d.s[o.id] })).sort(late(S))];
+    const F = Object.keys(Store.d.f), S = Object.keys(Store.d.s), late = a => (x,y) => a.indexOf(y.id)-a.indexOf(x.id);
+    this.sets = [friends().sort((a, b) => ORDER.indexOf(a.world) - ORDER.indexOf(b.world)).map(p => ({ id: p.id, name: p.name, pic: p.id, w: p.world, on: !!Store.d.f[p.id] })).sort(late(F)), secretCards().map(o => ({ ...o, sec: 1, on: !!Store.d.s[o.id] })).sort(late(S))];
+    this.complete = this.sets.every(a=>a.every(o=>o.on));
+    this.last = this.sets[this.tab].filter(o=>!o.on);
     for (const A of this.sets) { let y = 0; A.forEach((o, i) => { const c = i % cols; o.x = L.x0 + c * (L.cw + g); o.y0 = y; o.h = L.ch; if (c === cols - 1 || i === A.length - 1) y += L.ch + g; }); A.end = y; A.px = Math.min(L.lab, ...A.map(o => L.cw * .87 / wide(o.name, 1))); }
     this.max = Math.max(0, L.top + this.sets[this.tab].end - g + m - H); L.tw = Math.min(182, (W - 2 * m - 2 * r - 18) / 2); L.mid = Math.max(W / 2, m + 2 * r + L.tw + 15); this.btns = [{ id: 'x', x: m + r, y: m + r, r: r + 8, tap: () => { Snd.page(); go(Home); } }];
+    if (this.complete) {
+      L.mid=W/2; L.tw=Math.min(182,(W-2*(m+2*r+10)-8)/2);
+      this.photoButton={ id:'photo',x:W-m-r,y:m+r,r,tap:()=>this.photo() };
+      this.btns.push(this.photoButton);
+    }
   },
   /* a little scene lives inside its landscape: that one is painted once, very small, to ask for it; one landscape in a frame at most */
   scene(o, clue = false) {
@@ -42,6 +67,11 @@ const Book = {
   },
   card(c, o, x, y) {
     const L = this.L, z = L.cw, q = z * .14; if (o.on) { panel(c, x, y, z, o.h, q, `rgba(${HUES[o.w] || '190,170,240'},.42)`); c.save(); c.strokeStyle = 'rgba(255,248,226,.5)'; c.lineWidth = 2; c.beginPath(); rrect(c, x + 1, y + 1, z - 2, o.h - 2, q - 1); c.stroke(); c.restore(); } else { panel(c, x, y, z, o.h, q, 'rgba(22,13,70,.4)'); panel(c, x, y, z, o.h, q, `rgba(${HUES[o.w] || '170,150,230'},.13)`); }
+    if (!o.on && this.last.length<=3) {
+      c.save(); c.strokeStyle='#ffdc7c'; c.lineWidth=2.5;
+      c.globalAlpha=.72+.25*Math.sin(T*3);
+      c.beginPath(); rrect(c,x+1,y+1,z-2,o.h-2,q); c.stroke(); c.restore();
+    }
     const p = z * (o.on || o.sec ? .9 : .84); if (o.pic && !o.sec) { const key = `p|${o.pic}|${Math.round(p)}|${o.on ? 'full' : 'shade'}`; if (!Cache.has(key) && ++this.fresh > 2) return; } this.icon(c, o, x + z / 2, y + (o.on ? z * .5 : o.h / 2), p); if (!o.on && !o.sec) this.mystery(c,x+z*.82,y+o.h*.8,z*.25); if (o.on) say(c, o.name, x + z / 2, y + z + L.lab * .6, this.sets[this.tab].px, 'pale');
   },
   draw(c, dt) {
@@ -51,12 +81,28 @@ const Book = {
     ['друзі', 'секрети'].forEach((title, i) => {
       const on = this.tab === i, items = this.sets[i], w = L.tw, x = L.mid + (i ? 3 : -3 - w), y = L.m + L.r, r = L.r;
       panel(c, x, L.m, w, 2 * r, r, on ? '#fff4cf' : 'rgba(255,255,255,.16)');
-      const txt = title + ' ' + items.filter(o => o.on).length, z = Math.min(r * 1.7, w * .33);
+      const n = items.filter(o => o.on).length;
+      const txt = (w > 157 ? title + ' ' : '') + n + '/' + items.length, z = Math.min(r * 1.7, w * .31);
       const px = Math.floor(Math.min(r * .8, (w - z - 14) / wide(txt, 1))), left = x + (w - z - 4 - wide(txt, px)) / 2;
-      if (i) this.mystery(c, left + z / 2, y, z);
+      if (i && n === items.length) put(c, bit('star','#ffbb39'),left+z/2,y,z/21);
+      else if (i) this.mystery(c, left + z / 2, y, z);
       else put(c, pic(PICS.f_kotyk ? 'f_kotyk' : (this.sets[0][0] || {}).pic, z, 'full'), left + z / 2, y);
       say(c, txt, left + z + 4 + wide(txt, px) / 2, y, px, on ? 'ink' : 'pale');
     });
+    if (this.max > 0) {
+      const rail = H-L.top-L.m, bar = Math.max(26,rail*rail/(rail+this.max));
+      panel(c,W-9,L.top,5,rail,2.5,'rgba(20,10,64,.35)');
+      panel(c,W-9,L.top+clamp(this.y/this.max)*(rail-bar),5,bar,2.5,'#ffdf89');
+    }
+    if (this.last.length && this.last.length<=3 && !this.big && !this.held && T-this.t0>3.5 && (T-this.t0)%6>3.5) {
+      const o = this.last.find(o=>o.y>L.head-6 && o.y+o.h*.82<H);
+      if(o) this.finger(c,o.x+L.cw*.54,o.y+o.h*.5,Math.min(200,L.cw*1.6),(T-this.t0)%1);
+    }
+    if (this.complete) {
+      const q=this.photoButton;
+      panel(c,q.x-q.r,q.y-q.r,q.r*2,q.r*2,q.r,'#ffda71');
+      Parade.crown(c,q.x,q.y,q.r*1.58);
+    }
     if (this.big) this.detail(c, this.big);
     disc(c, L.m + L.r, L.m + L.r, L.r, 'x', { id: 'x', dark: 1 });
   },
@@ -81,7 +127,9 @@ const Book = {
   },
   // Finger tip, with one expanding ring for each tap.
   finger(c, x, y, z, u) {
-    c.save(); c.translate(x, y); c.scale(z / 100, z / 100);
+    // The fingertip stays on the target. Point into the screen near an edge.
+    c.save(); c.translate(x,y);
+    c.scale((x+z*.3>W ? -1 : 1)*z/100,(y+z*.36>H ? -1 : 1)*z/100);
     c.globalAlpha = 1 - u; c.strokeStyle = '#fff4ae'; c.lineWidth = 1.8;
     c.beginPath(); c.arc(0, 0, 4 + u * 13, 0, TAU); c.stroke(); c.globalAlpha = 1;
     const lift = Math.sin(u * Math.PI) ** 2;
@@ -149,15 +197,19 @@ const Book = {
     c.restore();
   },
   hint(c, b) {
-    const o = b.o, t = T - b.t, x = W / 2, z = Math.min(W * .8, H * .56, 340);
+    const o = b.o, t = T - b.t, x = W / 2, z = Math.min(W * .8, H * (o.sec ? .46 : .56), 340);
     const labels = { loskit: 'Полоскочи Блимчика 5 разів', misyats: 'Торкнись місяця 5 разів', suziria: 'Торкнись неба 5 разів', zirka: 'Злови зірку в небі', chainyk: 'Злови чайник у грі', melodiia: 'Торкнись усіх літер' };
     const places = { lis: 'у лісі', more: 'в морі', zyma: 'у снігу', hmary: 'у хмарах', pechera: 'у печері', dahy: 'на дахах' };
     const title = !o.sec ? 'Засвіти 8 ліхтариків' : o.w ? 'Шукай ' + places[o.w] : labels[o.id] || 'Торкнись цифри в прикладі';
     const px = Math.min(33, H * .074, W * .88 / wide(title, 1));
     if (o.sec) {
-      const y = H * .46;
+      const y = H * .387;
       b.demo={x,y,z}; shine(c, x, y, z * .82, .23); this.clue(c, o, x, y, z, t);
-      say(c, title, x, y + .58 * z + px, px, 'big');
+      say(c, title, x, y + .58 * z + px*.72, px, 'big');
+      const r = clamp(H * .077, 23, 42);
+      b.play = { x, y: Math.min(H - r - 12, y + .58*z + 1.65*px + r + 12), r };
+      shine(c,x,b.play.y,r*1.8,.45);
+      disc(c,x,b.play.y,r,'next');
       return;
     }
     const r = clamp(H * .084, 24, 42), y = H / 2 - r * .72, a = z * .112, n = b.kept ? b.kept.n : 0;
@@ -168,25 +220,23 @@ const Book = {
       if (i < lit) shine(c, xx, yy, a * 1.2, .65); else c.globalAlpha = .38;
       put(c, paper(i % 5, +(i < lit), a), xx, yy); c.globalAlpha = 1;
     }
-    // The world determines which friend wakes. A wrapped surprise promises no particular animal.
-    const xx=x+z*.31, size=z*.36;
-    if (lit===8) shine(c,xx,y,z*.37,.68);
-    c.save(); c.translate(xx,y); c.scale(size/100,size/100);
-    panel(c,-42,-20,84,66,8,'#ed6486');
-    panel(c,-47,-31,94,19,5,'#ff9b9b');
-    panel(c,-9,-31,18,77,3,'#ffcf58');
-    c.strokeStyle='#ffdd73'; c.lineWidth=7; c.lineCap='round';
-    for(const dir of [-1,1]){
-      c.beginPath(); c.moveTo(0,-33);
-      c.bezierCurveTo(9*dir,-64,45*dir,-60,20*dir,-37);
-      c.lineTo(0,-33); c.stroke();
-    }
-    this.mystery(c,0,12,54);
-    c.restore();
+    // This is the same outline the player will see on the lantern trail.
+    const xx=x+z*.31, size=z*.38;
+    shine(c,xx,y,size*.9,lit===8 ? .84 : .36);
+    put(c,pic(o.id,size,'shade'),xx,y,lit===8 ? 1.06 : 1);
+    this.mystery(c,xx+size*.34,y+size*.33,size*.34);
+    b.demo = { x, y, z };
     c.strokeStyle = '#fff4cf'; c.lineWidth = z * .019; c.lineJoin = c.lineCap = 'round'; c.beginPath();
     c.moveTo(x, y); c.lineTo(x + z * .08, y); c.moveTo(x + z * .04, y - z * .04); c.lineTo(x + z * .08, y); c.lineTo(x + z * .04, y + z * .04); c.stroke();
-    b.play = { x, y: y + z * .3 + r, r };
-    shine(c, x, b.play.y, r * 1.8, .42); disc(c, x, b.play.y, r, 'next');
+    const level=b.kept?.lvl || Store.d.lvl;
+    const label=level[0]==='d' && level!=='dil' ? '0…'+level.slice(1) : SIGN[level];
+    const bw=r*2.7;
+    b.play = { x:x+bw*.38, y: y + z * .3 + r, r, left:x-bw*.86 };
+    const aa=b.play;
+    panel(c,aa.left,aa.y-.79*r,aa.x-aa.left,1.58*r,.79*r,'#ffd46f');
+    say(c,label,x-bw*.39,aa.y,r*.54,'ink');
+    shine(c,aa.x,aa.y,r*1.8,.42); disc(c,aa.x,aa.y,r,'next');
+
   },
   detail(c, b) {
     const o = b.o, t = back((T - b.t) * 2.6), zz = b.z = Math.min(W * .84, H * .7), px = clamp(H * .06, 24, 50), y = b.y = H * .44;
@@ -215,16 +265,23 @@ const Book = {
     if (this.big) {
       const b = this.big, a = b.play;
       if (Math.hypot(p.x - L.m - L.r, p.y - L.m - L.r) < L.r + 8) return this.key('back');
-      if (a && Math.hypot(p.x - a.x, p.y - a.y) < a.r + 10) {
-        const lvl = b.kept && b.kept.lvl;
-        Play.lvl = Sums.LEVELS.some(l => l.id === lvl) ? lvl : Store.d.lvl;
-        Snd.good(0); go(Play); return;
-      }
-      if (b.demo && Math.abs(p.x-b.demo.x)<b.demo.z*.58 && Math.abs(p.y-b.demo.y)<b.demo.z*.58) {
-        if (['misyats','loskit','melodiia','suziria','zirka'].includes(b.o.id)) {
-          Home.follow=b.o.id; Snd.page(); go(Home);
-          if (Home.follow==='zirka') Home.st.nextStar=T+1.4;
-        } else { b.t=T; Snd.tap(); Fx.burst(p.x,p.y,5); }
+      const d = b.demo;
+      if ((a && (Math.hypot(p.x-a.x,p.y-a.y)<a.r+10 ||
+          (p.x>=a.left && p.x<a.x && Math.abs(p.y-a.y)<a.r))) ||
+          (d && Math.abs(p.x-d.x)<d.z*.6 && Math.abs(p.y-d.y)<d.z*.6)) {
+        const o = b.o;
+        if (!o.sec) {
+          Play.lvl = b.kept?.lvl || Store.d.lvl;
+          Play.request = o.id;
+          Snd.good(0); go(Play);
+        } else {
+          Snd.page();
+          if (o.w || o.pic || o.id === 'chainyk') {
+            Hunt.target = o; go(Hunt);
+          } else {
+            Home.follow = o.id; go(Home);
+          }
+        }
         return;
       }
       if (b.o.on && !b.o.sec && Math.hypot(p.x - W / 2, p.y - b.y) < b.z * .49) {
@@ -232,7 +289,11 @@ const Book = {
       }
       this.key('back'); return;
     }
-    if (p.y < L.head) { const i = p.x > L.mid ? 1 : 0; if (Math.abs(p.x - L.mid) < L.tw + 8 && i !== this.tab) { this.tab = i; this.y = 0; this.layout(); Snd.page(); } return; }
+    if (p.y < L.head) { const i = p.x > L.mid ? 1 : 0; if (Math.abs(p.x - L.mid) < L.tw + 8 ) {
+      const same = i === this.tab, before = this.y;
+      this.tab = i; this.layout(); this.firstMissing();
+      if (same && Math.abs(before-this.y)<2) this.y=0;
+      Snd.page(); } return; }
     const o = this.sets[this.tab].find(o => p.x > o.x && p.x < o.x + L.cw && p.y > o.y && p.y < o.y + o.h); if (!o) return; this.show(o);
   },
 };

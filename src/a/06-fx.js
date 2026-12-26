@@ -122,7 +122,8 @@ const Ahead = {
   },
   /* the prepared landscape, or a new one at once */
   take() {
-    const j = this.j; if (j && !j.bad && j.v.made === view().made) { try { this.step(1e9); this.j = null; seenWorld(j.o.id); return new Stage(j.o, j.seed, j); } catch (e) { console.error(e); this.j = j; } }
+    const j = this.j, full = j?.o && friends(j.o.id).every(p => Store.d.f[p.id]);
+    if (j && !j.bad && !(full && friends().some(p => !Store.d.f[p.id])) && j.v.made === view().made) { try { this.step(1e9); this.j = null; seenWorld(j.o.id); return new Stage(j.o, j.seed, j); } catch (e) { console.error(e); this.j = j; } }
     this.drop(); return new Stage(nextWorld(), Math.floor(Math.random() * 2e9));
   },
   drop() { if (this.j) free(this.j.c); this.j = null; },
@@ -147,9 +148,35 @@ class Stage {
     if (this.dirty) this.bake(); c.drawImage(this.base, 0, 0, W, H); const lit = Math.max(this.all, this.light.reduce((a, b) => a + b, 0) / 9);
     if (this.z !== undefined) this.o.z = this.z;                                                  // the book or the next landscape may have painted this one elsewhere
     if (this.o.live && !this.still) { c.save(); c.translate(0, this.oy); c.scale(this.k, this.k); c.globalAlpha = .45 + .55 * lit; try { this.o.live(c, this.w, 1000, T); } catch (e) { console.error(e); this.still = 1; } c.restore(); }
-    for (const s of this.secrets) { if (s.bad) continue; c.save(); c.translate(s.px, s.py); c.scale(s.pk, s.pk); try { if (this.act && this.act.s === s) { const q = (T - this.act.t) * 1000 / (s.ms || 2600); if (q >= 1) { this.act = null; s.idle(c, T); } else s.act(c, q); } else s.idle(c, T); } catch (e) { console.error(e); s.bad = 1; } c.restore(); }
+    for (const s of this.secrets) {
+      if (s.bad) continue;
+      c.save(); c.translate(s.px,s.py); c.scale(s.pk,s.pk);
+      try {
+        const q = (T - s.started)*1000/(s.ms || 2600);
+        if (q<1) s.act(c,q);
+        else {
+          if (this.act?.s===s) this.act=null;
+          s.idle(c,T);
+        }
+      } catch(e) { console.error(e); s.bad=true; }
+      c.restore();
+      if (!Store.d.s[s.id] && scr===Play && !Help.h && Play.phase==='ask') {
+        const phase=(T-this.t0-(s.id.endsWith('1')?3:5.5))%11;
+        if (phase>0 && phase<1.55) {
+          const a=Math.sin(phase/1.55*Math.PI);
+          shine(c,s.px,s.py,Math.max(35,105*s.pk),a*.36);
+          put(c,bit('star','#ffdd7e'),s.px,s.py-40*s.pk,a*.85,phase*1.8);
+        }
+      }
+      // A second discovery may arrive before the first animation ends.
+      const age=T-s.started;
+      if (age>=0 && age<1.6) {
+        const x=clamp(s.px,18,W-18), y=Math.max(24,s.py-65*s.pk-18-age*8);
+        put(c,bit('star','#ffda5c'),x,y,1.12*back(age*5)*clamp(3.2-age*2),-.12);
+      }
+    }
     if (this.moon) { this.drawMoon(c); this.sky(c, dt); }
-    this.own.forEach((s, i) => { if (i) { const q = this.own[i - 1]; c.strokeStyle = `rgba(255,240,190,${s.done ? .9 : .4})`; c.lineWidth = 1.6; c.beginPath(); c.moveTo(q.x, q.y); c.lineTo(s.x, s.y); c.stroke(); } }); this.own.forEach(s => { shine(c, s.x, s.y, 20, .7 + .3 * Math.sin(T * 3 + s.x)); put(c, bit('star', '#fff1b8'), s.x, s.y, .75 * back((T - s.t) * 3)); }); if (this.own.length && T - this.own[this.own.length - 1].t > 9) this.own = [];
+    this.own.forEach((s, i) => { if (i) { const q = this.own[i - 1]; c.strokeStyle = `rgba(255,240,190,${s.done ? .9 : .4})`; c.lineWidth = 1.6; c.beginPath(); c.moveTo(q.x, q.y); c.lineTo(s.x, s.y); c.stroke(); } }); this.own.forEach(s => { shine(c, s.x, s.y, 20, .7 + .3 * Math.sin(T * 3 + s.x)); put(c, bit('star', '#fff1b8'), s.x, s.y, .75 * back((T - s.t) * 3)); }); if (this.own.length && (this.own[0].done || Home.follow!=='suziria') && T - this.own[this.own.length - 1].t > 9) this.own = [];
   }
   poles(c) { this.posts.forEach((p, i) => { const s = made('pole|' + Math.round(p.s * 100), 170 * p.s, 200 * p.s, g => { g.translate(85 * p.s, 180 * p.s); g.scale(p.s, p.s); pole(g); }); c.drawImage(s.c, p.x - 85 * p.s, p.y - 180 * p.s, s.w, s.h); }); }
   drawMoon(c) {
@@ -158,21 +185,36 @@ class Stage {
       g.translate(r * 1.1, r * 1.1); const q = g.createRadialGradient(-r * .3, -r * .35, r * .1, 0, 0, r); q.addColorStop(0, '#fffbe6'); q.addColorStop(1, '#ffe2a0'); g.fillStyle = q; g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill(); g.fillStyle = 'rgba(214,160,90,.26)'; for (const [a, b, d] of [[.55, -.4, .17], [-.62, .36, .13], [.3, .66, .12], [-.12, -.74, .1], [.72, .22, .08]]) { g.beginPath(); g.arc(a * r, b * r, d * r, 0, TAU); g.fill(); }
       g.beginPath(); const side = up ? -1 : 1; g.arc(0, 0, r * 1.02, -Math.PI / 2, Math.PI / 2, side < 0); const k = Math.cos(day * TAU); g.ellipse(0, 0, Math.abs(k) * r * 1.02, r * 1.02, 0, Math.PI / 2, -Math.PI / 2, (k > 0) === (side < 0)); g.closePath(); g.fillStyle = `rgba(58,48,128,${.62 - .2 * f})`; g.fill();   // the part the sun does not reach tonight
     });
+    if (this.moonN && !nap && !Store.d.s.misyats) progressStars(c,x,y+r+11,this.moonN,12);
     const rock = awake ? Math.sin(T * 9) * .1 * (1 - (T - this.moonTap) / 3) : Math.sin(T * .6) * .03; put(c, m, x, y, 1, rock);
     c.save(); c.translate(x, y); c.rotate(rock); c.scale(r, r); c.strokeStyle = '#7a4a4a'; c.fillStyle = '#7a4a4a'; c.lineCap = 'round'; c.lineWidth = .075;
     if (awake && !nap) { for (const s of [-1, 1]) { c.beginPath(); c.ellipse(s * .3, -.08, .09, .13, 0, 0, TAU); c.fill(); } c.beginPath(); c.arc(0, .2, .24, .25, Math.PI - .25); c.stroke(); } else { for (const s of [-1, 1]) { c.beginPath(); c.arc(s * .3, -.12, .13, .3, Math.PI - .3); c.stroke(); } c.beginPath(); c.arc(0, .2, .13, .35, Math.PI - .35); c.stroke(); } c.fillStyle = 'rgba(255,130,120,.4)'; for (const s of [-1, 1]) { c.beginPath(); c.ellipse(s * .52, .16, .14, .09, 0, 0, TAU); c.fill(); }
     c.restore(); if (nap) { cap(c, x - r * .08, y - r * .62, r * 1.25, -.18 + rock); const q = T % 2.4 / 2.4; c.globalAlpha = Math.sin(q * Math.PI); say(c, 'з', x - r * (1 + q * .6), y + r * (.4 - q * .9), r * (.5 + q * .4), 'pale'); c.globalAlpha = 1; }
   }
   sky(c, dt) {
-    if (!this.star && T > this.nextStar) this.star = { x: W * (.15 + Math.random() * .4), y: H * (.04 + Math.random() * .1), t: T, d: 2.1 }; const s = this.star; if (!s) return; const q = (T - s.t) / s.d; if (q >= 1) { this.star = null; this.nextStar = T + 16 + Math.random() * 26; return; }
-    s.px = s.x + q * W * .42; s.py = s.y + q * H * .17; c.save(); const a = Math.sin(q * Math.PI), g = c.createLinearGradient(s.px, s.py, s.px - W * .16, s.py - H * .065); g.addColorStop(0, `rgba(255,246,205,${a})`); g.addColorStop(1, 'rgba(255,246,205,0)'); c.strokeStyle = g; c.lineWidth = 4; c.lineCap = 'round'; c.beginPath(); c.moveTo(s.px, s.py); c.lineTo(s.px - W * .16, s.py - H * .065); c.stroke(); c.globalAlpha = a; shine(c, s.px, s.py, 26, a); put(c, bit('star', '#fff3c0'), s.px, s.py, 1, T * 4); c.restore();
+    if (!this.star && T > this.nextStar) this.star = { x: W*.22, y: H*.105, t: T, d: this.chasing ? 4.6 : 2.8 }; const s = this.star; if (!s) return; const q = (T - s.t) / s.d; if (q >= 1) { this.star = null; this.nextStar = T + (this.chasing ? .8 : 16 + Math.random() * 26); return; }
+    s.px = s.x + q * W * .42; s.py = s.y + q * H * .17; c.save(); const a = Math.sin(q * Math.PI), g = c.createLinearGradient(s.px, s.py, s.px - W * .16, s.py - H * .065); g.addColorStop(0, `rgba(255,246,205,${a})`); g.addColorStop(1, 'rgba(255,246,205,0)'); c.strokeStyle = g; c.lineWidth = 4; c.lineCap = 'round'; c.beginPath(); c.moveTo(s.px, s.py); c.lineTo(s.px - W * .16, s.py - H * .065); c.stroke(); c.globalAlpha = a; shine(c, s.px, s.py, 26, a); put(c, bit('star', '#fff3c0'), s.px, s.py, this.chasing ? 1.7 : 1.25, T * 2); c.restore();
   }
   /* a finger on the landscape; true if something answered */
   touch(x, y) {
     const s0 = this.star; if (s0 && Math.hypot(x - s0.px, y - s0.py) < 62) { this.star = null; this.nextStar = T + 25; Fx.burst(x, y, 22); Fx.rain(40, 'star'); Snd.magic(); found('zirka'); return true; }
     const m = this.moon; if (m && Math.hypot(x - m.x, y - m.y) < m.r + 14) { this.moonTap = T; this.moonN++; if (this.moonN === 5) { Snd.yawn(); found('misyats'); } else Snd.kal(this.moonN + 2); return true; }
-    for (const s of this.secrets) if (!s.bad && !this.act && Math.hypot(x - s.px, y - s.py) < Math.max(34, 85 * s.pk)) { this.act = { s, t: T }; Snd.magic(); Fx.burst(x, y, 7, { v: .6 }); found(s.id); return true; }
+    const target = this.spot(x,y);
+    if (target) {
+      if (T-target.started<.32) return true;
+      target.started=T; this.act={s:target,t:T};
+      Snd.magic(); Fx.burst(x,y,7,{v:.6}); found(target.id);
+      return true;
+    }
     return false;
+  }
+  spot(x,y) {
+    let best, radius = Infinity;
+    for (const s of this.secrets) {
+      const d = Math.hypot(x-s.px,y-s.py);
+      if (!s.bad && d<Math.max(36,85*s.pk) && d<radius) { best=s; radius=d; }
+    }
+    return best;
   }
   /* a star of her own in the empty sky; five of them make a constellation */
   dot(x, y) { if (this.own.length && this.own[0].done) this.own = []; this.own.push({ x, y, t: T }); Snd.kal(this.own.length * 2); Fx.burst(x, y, 5, { v: .4, g: 60, s: .7 }); if (this.own.length === 5) { this.own.forEach(s => { s.done = 1; Fx.burst(s.x, s.y, 5, { v: .5, g: 40 }); }); Snd.magic(); found('suziria'); } }
@@ -199,12 +241,19 @@ const Hero = {
     c.save(); c.translate(-z / 2, -z / 2); c.scale(z / 1000, z / 1000); drawEyes(c, PICS[id].eyes ? PICS[id] : p, { x: l[0], y: l[1], blink: tk < .7 || sn ? 1 : bl }); c.restore();
     const e = p.eyes || []; if (late && e.length > 1) { const ex = (e[0].x + e[1].x) / 2, ey = Math.min(e[0].y, e[1].y), er = Math.max(e[0].r, e[1].r); cap(c, (ex + (p.cap ? p.cap[0] : 0) - 500) / 1000 * z, (ey - er * (p.cap ? p.cap[1] : 2.75) - 500) / 1000 * z, z * .29, -.06); } c.restore();
   },
-  tickle(x, y) { if (T - this.tickT > 2) this.tick = 0; this.tickT = T; this.tick++; if (this.tick % 5 === 0) { this.sneeze = T; Snd.sneeze(); setTimeout(() => { Fx.burst(x, y, 26, { v: 1.3 }); this.hue = (this.hue + 1) % 5; }, 340); found('loskit'); } else { Snd.giggle(1 + this.tick * .05); Fx.burst(x, y, 5, { k: 'heart', col: '#ff9ac0', v: .6, g: 40 }); } },
+  tickle(x, y) { if (T - this.tickT > 8) this.tick = 0; this.tickT = T; this.tick++; if (this.tick % 5 === 0) { this.sneeze = T; Snd.sneeze(); setTimeout(() => { Fx.burst(x, y, 26, { v: 1.3 }); this.hue = (this.hue + 1) % 5; }, 340); found('loskit'); } else { Snd.giggle(1 + this.tick * .05); Fx.burst(x, y, 5, { k: 'heart', col: '#ff9ac0', v: .6, g: 40 }); } },
 };
 const night = () => { const h = new Date().getHours(); return h >= 20 || h < 6; }, feast = () => { const d = new Date(), m = d.getMonth(), a = d.getDate(); return (m === 11 && a > 18) || (m === 0 && a < 9); };
 
 /* --- secrets: found ones are shown in the book --- */
 const SECRETS = [['loskit', 'лоскіт'], ['misyats', 'сонний місяць'], ['zirka', 'зірка впала'], ['suziria', 'сузір’я'], ['melodiia', 'мелодія'], ['chainyk', 'летючий чайник']];
+function progressStars(c,x,y,n,gap) {
+  panel(c,x-2.7*gap,y-.62*gap,5.4*gap,1.24*gap,.62*gap,'rgba(32,17,84,.84)');
+  for(let i=0;i<5;i++) put(c, bit('star',i<n?'#ffe575':'#9482c6'),x+(i-2)*gap,y,gap/23);
+}
+function secretScore() { return secretIds.reduce((n,id) => n+Number(!!Store.d.s[id]),0)+'/'+secretIds.length; }
+function allSecrets() { return secretIds.every(id=>Store.d.s[id]); }
 const Note = { t: -9, s: '' };
-function found(id) { if (Store.secret(id)) { Note.t = T; Note.s = 'Секрет! +1'; setTimeout(() => Snd.friend(), 500); } }
-function drawNote(c) { const q = (T - Note.t) / 2.2; if (q < 0 || q > 1) return; const a = q < .12 ? back(q / .12) : q > .85 ? (1 - q) / .15 : 1, r = scr.noteR || clamp(H * .045, 17, 28), px = Math.min(r, 28), ww = wide(Note.s, px) + px * 1.6, w = Math.max(ww + px * 1.5, scr === Home && Home.book ? Home.book.w : 0), x = W / 2, y = scr.noteY ? scr.noteY(r) : Math.max(px * 1.3, H * .045); c.save(); c.globalAlpha = clamp(a); c.translate(x, y); c.scale(a, a); panel(c, -w / 2, -r, w, r * 2, r, '#fff4cf'); put(c, bit('star', '#ffb938'), -ww / 2 + px * .5, 0, px / 15, T * 2); say(c, Note.s, px * .8, 0, px, 'ink'); c.restore(); }
+function found(id) { if (Store.secret(id)) { Note.add = T-Note.t < 1.6 ? Note.add+1 : 1; Note.t=T; Note.s = '+'+Note.add+'   ' + secretScore(); Note.id=id;
+    if (allSecrets()) { Book.finale=friends().every(p=>Store.d.f[p.id]); Fx.rain(60,'star'); Snd.win(); } setTimeout(() => Snd.friend(), 500); } }
+function drawNote(c) { if(scr === Book || (scr === Hunt && Hunt.won)) return; const q = (T - Note.t) / 2.2; if (q < 0 || q > 1) return; const a = q < .12 ? back(q / .12) : q > .85 ? (1 - q) / .15 : 1, r = scr.noteR || clamp(H * .045, 17, 28), px = Math.min(r, 28), ww = wide(Note.s, px) + px * 1.6, w = Math.max(ww + px * 1.5, scr === Home && Home.book ? Home.book.w : 0), x = W / 2, y = scr.noteY ? scr.noteY(r) : Math.max(px * 1.3, H * .045); c.save(); c.globalAlpha = clamp(a); c.translate(x, y); c.scale(a, a); panel(c, -w / 2, -r, w, r * 2, r, '#fff4cf'); put(c, bit('star', '#ffb938'), -ww / 2 + px * .5, 0, px / 15, T * 2); say(c, Note.s, px * .8, 0, px, 'ink'); c.restore(); }
