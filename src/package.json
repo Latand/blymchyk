@@ -1,0 +1,13 @@
+{
+  "name": "blymchyk",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs .. && node tools/icon.mjs ..",
+    "test": "node tools/math.mjs && node tools/page.mjs"
+  },
+  "devDependencies": {
+    "@napi-rs/canvas": "^1.2.1",
+    "jsdom": "^31.3.0"
+  }
+}

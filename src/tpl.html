@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<title>Блимчик: гра з прикладами</title>
+<meta name="description" content="Гра з прикладами для дітей: розв'яжи приклад, засвіти ліхтарик і розбуди нового друга.">
+<meta name="theme-color" content="#231c5c"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="apple-mobile-web-app-title" content="Блимчик">
+<link rel="icon" href="icon-180.png" type="image/png"><link rel="apple-touch-icon" href="icon-180.png"><link rel="manifest" href="manifest.webmanifest">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<style>
+@font-face{font-family:NunitoL;font-weight:900;src:url(data:font/woff2;base64,/*FL*/) format("woff2")}
+@font-face{font-family:NunitoC;font-weight:900;src:url(data:font/woff2;base64,/*FC*/) format("woff2")}
+html,body{margin:0;height:100%;overflow:hidden;background:#231c5c;overscroll-behavior:none}
+#game{display:block;position:fixed;top:0;left:0;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+#msg{position:fixed;top:40%;left:8%;right:8%;text-align:center;color:#ffe9b8;font:900 24px/1.4 NunitoL,NunitoC,system-ui,sans-serif}
+#msg small{display:block;margin-top:12px;font:14px/1.4 system-ui,sans-serif;user-select:text;-webkit-user-select:text}
+</style>
+</head>
+<body>
+<div id="msg">Блимчик прокидається…<noscript><small>Для гри потрібен JavaScript.</small></noscript></div>
+<canvas id="game" role="img" aria-label="Блимчик: гра з прикладами. Правильна відповідь засвічує ліхтарик."></canvas>
+<script>
+/* if anything stops the game, say so on the page instead of staying empty */
+window.blFail = function (e) {
+  var m = document.getElementById('msg'); if (!m) return; m.textContent = 'Ой, гра не запустилася'; m.style.zIndex = 9;
+  var s = document.createElement('small'); s.textContent = String((e && (e.stack || e.message)) || e).slice(0, 400); m.appendChild(s);
+};
+window.addEventListener('error', function (e) { if (!window.blOn) window.blFail(e.error || e.message); });
+</script>
+<script>
+(() => {                                           // nothing here is global, so nothing else can clash with it
+/*CODE*/
+/*TEST*/
+let begun = false; const run = () => { if (begun) return; begun = true; try { start(); } catch (e) { self.blFail(e); } };
+setTimeout(run, 900);                              // never wait for the letters longer than this
+if (document.fonts && document.fonts.load) Promise.all([document.fonts.load('900 20px NunitoL', '12'), document.fonts.load('900 20px NunitoC', 'їж')]).then(run, run); else run();
+})();
+</script>
+</body>
+</html>

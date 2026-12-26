@@ -1,0 +1,4 @@
+// node tools/pic.mjs OUT.png id[,id] [size]
+import { createCanvas, kit, list, save, src } from './kit.mjs'; import fs from 'fs';
+const [, , out, ids0, z0] = process.argv, Z = +(z0 || 700), ids = ids0.split(','), K = kit(list('art').filter(f => ids.some(i => fs.readFileSync(src + f, 'utf8').includes(`'${i}'`))), 'PICS,drawPic,drawEyes'), per = Math.min(ids.length, Math.max(1, Math.floor(2000 / Z))), c = createCanvas(Z * per, Z * Math.ceil(ids.length / per)), x = c.getContext('2d');
+ids.forEach((id, i) => { x.save(); x.translate(i % per * Z, Math.floor(i / per) * Z); const g = x.createLinearGradient(0, 0, 0, Z); g.addColorStop(0, '#4a4aa8'); g.addColorStop(1, '#8f7ad0'); x.fillStyle = g; x.fillRect(0, 0, Z, Z); x.scale(Z / 1000, Z / 1000); const p = K.PICS[id]; if (!p) throw new Error('no picture ' + id); K.drawPic(x, p); K.drawEyes(x, p); x.restore(); }); save(c, out);

@@ -1,0 +1,16 @@
+// node tools/page.mjs : loads the finished page in jsdom (a page model, not a browser) under hostile conditions and plays one example
+import { createRequire } from 'module'; import { createCanvas, Path2D } from './kit.mjs'; import { page } from '../build.mjs';
+const need = p => { for (const b of [import.meta.url]) try { return createRequire(b)(p); } catch (e) { /* next */ } throw new Error('npm install ' + p); }, { JSDOM, VirtualConsole } = need('jsdom');
+const P = page('window.__t = () => ({ scr, Play, Home, Store });'), sleep = ms => new Promise(r => setTimeout(r, ms));
+async function one(name, { url = 'https://example.org/', before, grow, html = P }) {
+  const vc = new VirtualConsole(), errs = []; vc.on('jsdomError', e => errs.push(e.message.slice(0, 160))); vc.on('error', (...e) => errs.push(e.map(String).join(' ').slice(0, 160)));
+  const dom = new JSDOM(html, { url, runScripts: 'dangerously', pretendToBeVisual: true, virtualConsole: vc, beforeParse(w) {
+    w.Path2D = Path2D; w.innerWidth = grow ? 0 : 1024; w.innerHeight = grow ? 0 : 700; const mk = w.document.createElement.bind(w.document); w.document.createElement = t => (t === 'canvas' ? createCanvas(300, 150) : mk(t)); const real = createCanvas(300, 150);
+    Object.defineProperty(w.HTMLCanvasElement.prototype, '_canvas', { get: () => real }); w.HTMLCanvasElement.prototype.getContext = function () { real.width = this.width; real.height = this.height; return real.getContext('2d'); }; w.HTMLCanvasElement.prototype.setPointerCapture = () => {}; if (before) before(w); } });
+  const w = dom.window; if (grow) setTimeout(() => { w.innerWidth = 1024; w.innerHeight = 700; }, 500); await sleep(3500);
+  const c = w.document.getElementById('game'), ev = (n, x, y) => { const e = new w.MouseEvent(n, { clientX: x, clientY: y, bubbles: true, cancelable: true }); Object.defineProperty(e, 'pointerId', { value: 1 }); Object.defineProperty(e, 'pointerType', { value: 'touch' }); c.dispatchEvent(e); }, tap = async (x, y) => { ev('pointerdown', x, y); await sleep(60); ev('pointerup', x, y); await sleep(1500); };
+  let r = 'started ' + !!w.blOn, t = w.__t && w.__t(); if (t && t.scr === t.Home) { const b = t.Home.btns[2]; await tap(b.x, b.y); t = w.__t(); if (t.scr === t.Play) { for (const i of t.Play.ex.good) { const o = t.Play.o[i]; await tap(o.cx, o.y); } await sleep(1200); r += `, played, lanterns ${w.__t().Play.lamps.length}`; } }
+  const m = w.document.getElementById('msg'); console.log(name.padEnd(38), r, m ? '| on the page: ' + m.textContent.slice(0, 90).trim() : '', '| errors', errs.length, errs[0] || ''); w.close();
+}
+for (const [n, o] of [['plain web address', {}], ['storage closed', { before: w => Object.defineProperty(w, 'localStorage', { get() { throw new Error('closed'); } }) }], ['opened as a file', { url: 'file:///home/user/index.html' }], ['no size at first', { grow: 1 }], ['damaged memory', { before: w => w.localStorage.setItem('blymchyk-1', '{"m":{"s":5},"f":[1],"lvl":"zzz","w":3}') }], ['names clash', { html: P.replace('<head>', '<head><script>const S = 1, W = 2, H = 3, E = 4; function start() {}</script>') }]]) await one(n, o).catch(e => console.log(n, 'FAILED', e.message));
+process.exit(0);
