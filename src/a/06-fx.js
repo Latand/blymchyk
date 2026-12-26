@@ -16,7 +16,7 @@ const put = (c, o, x, y, k = 1, rot = 0, kx = 1) => { if (!o || !o.c.width) retu
 /* a picture from the kit, z points wide. how: '' without eyes, 'full' with eyes, 'shade' only its shape */
 const pic = (id, z, how = '') => made(`p|${id}|${Math.round(z)}|${how}`, z, z, c => {
   const p = PICS[id]; if (!p) return; c.save(); c.scale(z / 1000, z / 1000); drawPic(c, p); if (how === 'full') drawEyes(c, p); c.restore();
-  if (how === 'shade') { c.globalCompositeOperation = 'source-in'; const g = c.createLinearGradient(0, 0, 0, z); g.addColorStop(0, '#5a4fb0'); g.addColorStop(1, '#3d3488'); c.fillStyle = g; c.fillRect(0, 0, z, z); }
+  if (how === 'shade') { c.globalCompositeOperation = 'source-in'; const g = c.createLinearGradient(0, 0, 0, z); g.addColorStop(0, '#6e63c8'); g.addColorStop(1, '#4b40a0'); c.fillStyle = g; c.fillRect(0, 0, z, z); }
 });
 const paper = (tone, lit, z) => made(`l|${tone}|${lit}|${Math.round(z)}`, z * 1.14, z * 1.3, c => { c.translate(z * .57, z * .65); c.scale(z / 100, z / 100); lantern(c, tone, lit); });
 const glow = (col = '255,205,110') => made('g|' + col, 128, 128, c => { const g = c.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, `rgba(${col},.95)`); g.addColorStop(.3, `rgba(${col},.42)`); g.addColorStop(1, `rgba(${col},0)`); c.fillStyle = g; c.fillRect(0, 0, 128, 128); });
@@ -62,11 +62,15 @@ const bit = (k, col) => made(`f|${k}|${col}`, 24, 24, c => {
   c.fill();
 }, k === 'star' || k === 'heart' ? 2.5 : 1);
 const Fx = {
-  a: [], add(o) { if (this.a.length < 190) this.a.push({ vx: 0, vy: 0, g: 0, r: 0, vr: 0, s: 1, t: 0, d: 1, ...o }); },
+  a: [], keep: [], add(o) { if (this.a.length < 190) this.a.push({ vx: 0, vy: 0, g: 0, r: 0, vr: 0, s: 1, t: 0, d: 1, ...o }); },
   burst(x, y, n = 16, o = {}) { for (let i = 0; i < n; i++) { const a = Math.random() * TAU, v = (60 + Math.random() * 190) * (o.v || 1); this.add({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 50, g: o.g ?? 190, r: a, vr: (Math.random() - .5) * 7, s: (.4 + Math.random() * .6) * (o.s || 1), d: .7 + Math.random() * .7, b: bit(o.k || 'star', o.col || pick(COLS)) }); } },
   smoke(x, y) { for (let i = 0; i < 6; i++) this.add({ x: x + (Math.random() - .5) * 26, y, vy: -30 - Math.random() * 30, vx: (Math.random() - .5) * 18, s: .9 + Math.random(), d: .9, b: bit('smoke', '#ccc') }); },
-  rain(n = 46, k) { for (let i = 0; i < n; i++) this.add({ x: Math.random() * W, y: -20 - Math.random() * H * .5, vy: 90 + Math.random() * 130, vx: (Math.random() - .5) * 40, vr: (Math.random() - .5) * 6, r: Math.random() * 6, s: .5 + Math.random() * .6, d: 4.5, b: bit(k || pick(['star', 'conf', 'heart', 'conf']), pick(COLS)) }); },
-  draw(c, dt) { this.a = this.a.filter(p => (p.t += dt) < p.d); for (const p of this.a) { p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.r += p.vr * dt; c.globalAlpha = clamp((1 - p.t / p.d) * 2.5); put(c, p.b, p.x, p.y, p.s, p.r); } c.globalAlpha = 1; },
+  rain(n = 46, k) { for (let i = 0; i < n; i++) this.add({ x: Math.random() * W, y: -20 - Math.random() * H * .5, vy: 90 + Math.random() * 130, vx: (Math.random() - .5) * 40, vr: (Math.random() - .5) * 6, r: Math.random() * 6, s: .5 + Math.random() * .6, d: 4.5, rain: 1, b: bit(k || pick(['star', 'conf', 'heart', 'conf']), pick(COLS)) }); },
+  /* what falls or bursts goes behind faces and words: keep holds [x, y, half width, half height] of this frame */
+  draw(c, dt) {
+    const F = scr === Play && Play.phase === 'friend' && !Play.out ? Play.F : null, K = this.keep; this.keep = []; if (F) K.push([W / 2, F.y, F.z * .44, F.z * .46], [W / 2, F.ty, F.np * 3, F.np * .6], [F.nx, F.ny, F.np * 3, F.np * .6]); const all = F && T - F.t < 2.4;
+    this.a = this.a.filter(p => (p.t += dt) < p.d); for (const p of this.a) { p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.r += p.vr * dt; let a = clamp((1 - p.t / p.d) * 2.5); if (p.rain || all) for (const [x, y, rx, ry] of K) a *= clamp((Math.hypot((p.x - x) / rx, (p.y - y) / ry) - .85) * 4); if (a <= .01) continue; c.globalAlpha = a; put(c, p.b, p.x, p.y, p.s, p.r); } c.globalAlpha = 1;
+  },
 };
 /* what drifts in the air of each landscape */
 const Air = {
@@ -87,12 +91,12 @@ const PLAIN = { id: '', name: '', air: 'fireflies', night: '#2b2a72', glow: '#ff
   return { posts: Array.from({ length: 8 }, (_, i) => [w * (.09 + .82 * i / 7), i % 2 ? 610 : 715, i % 2 ? .8 : 1]), moon: [w * .85, 130, 50], secrets: [] }; } };
 function moonAge(d = Date.now()) { const a = (d / 86400000 - 10962.76) % 29.530588; return a < 0 ? a + 29.530588 : a; }              // days since the new moon
 /* where the 1000 units of a landscape lie on this screen: a tall screen gets more sky above, a low one more ground below */
-const view = () => { const k = Math.min(H / 1000, W / 590), oy = H - 1000 * k; return { k, oy: H < 460 && oy < 1 ? -.11 * H : oy, w: W / k, top: Math.max(0, oy / k), made: `${W} ${H} ${DPR}` }; };
+const view = () => { const k0 = Math.min(H / 1000, W / 590), low = H < 460 && W / 590 > 1.1 * k0, k = low ? 1.07 * k0 : k0, oy = low ? -.12 * H : H - 1000 * k; return { k, oy, w: W / k, top: Math.max(0, oy / k), made: `${W} ${H} ${DPR}` }; };
 const good = r => r && Array.isArray(r.posts) && r.posts.length >= 8 && r.posts.every(p => p[0] >= 0 && p[1] > 0);
 const sheet = v => { const c = newCanvas(Math.round(W * DPR), Math.round(H * DPR)), x = c.getContext('2d'); x.setTransform(DPR * v.k, 0, 0, DPR * v.k, 0, v.oy * DPR); return [c, x]; };
 /* the added sky or ground: one calm colour taken from the edge of the painting, which melts into it */
 function extend(c, v) {
-  if (Math.abs(v.oy) < .5) return; const x = c.getContext('2d'), sky = v.oy > 0, y0 = (sky ? v.oy : H + v.oy) * DPR, soft = (sky ? 60 : 46) * v.k * DPR, end = sky ? 0 : c.height, e = newCanvas(16, 1), ex = e.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0);
+  if (Math.abs(v.oy) < .5) return; const x = c.getContext('2d'), sky = v.oy > 0, y0 = (sky ? v.oy : H + v.oy) * DPR, soft = (sky ? 60 : 95) * v.k * DPR, end = sky ? 0 : c.height, e = newCanvas(16, 1), ex = e.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0);
   let col = '#2b2a72'; try { ex.drawImage(c, c.width * .25, y0 + (sky ? 4 * v.k * DPR + 1 : -8 * v.k * DPR - 3), c.width * .5, 2, 0, 0, 16, 1); const d = ex.getImageData(0, 0, 16, 1).data, s = [0, 0, 0]; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200) { n++; for (const j of [0, 1, 2]) s[j] += d[i + j]; } if (n) col = hex(s.map(q => q / n)); } catch (z) { /* the common night colour */ } free(e);
   x.globalCompositeOperation = 'destination-out'; let g = x.createLinearGradient(0, y0, 0, y0 + (sky ? soft : -soft)); g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; const a = y0 + (sky ? soft : -soft); x.fillRect(0, Math.min(a, end), c.width, Math.abs(a - end));
   x.globalCompositeOperation = 'destination-over'; g = x.createLinearGradient(0, y0, 0, end); g.addColorStop(0, col); g.addColorStop(1, mix(col, '#0a0630', sky ? .25 : .45)); x.fillStyle = g; x.fillRect(0, Math.min(a, end), c.width, Math.abs(a - end)); x.globalCompositeOperation = 'source-over';
@@ -187,7 +191,7 @@ const Hero = {
   cheer(d = 1.3) { this.happy = T + d; },
   draw(c, x, y, z, o = {}) {
     const p = PICS.hero, up = T < this.happy, hp = up && PICS.hero_happy, id = hp ? 'hero_happy' : 'hero', bob = Math.sin(T * 2.1) * z * .03, hop = up ? -Math.abs(Math.sin((this.happy - T) * 7)) * z * .1 : 0, tk = T - this.tickT, sq = tk < .5 ? Math.sin(tk * 26) * .09 * (1 - tk * 2) : 0; let sn = T - this.sneeze; sn = sn < .6 ? (sn < .34 ? sn * .5 : -(.6 - sn) * .7) : 0;
-    const late = night() && !o.bare; if (late) { z *= .9; y += z * .07; } y += bob + hop; shine(c, x, y + z * .1, z * .92, (.5 + .12 * Math.sin(T * 2.6)) * (o.dim || 1), this.TINT[this.hue]);
+    const late = night() && !o.bare; if (late) { z *= .9; y += z * .07; } y += bob + hop; Fx.keep.push([x, y - z * .04, z * .4, z * .42]); shine(c, x, y + z * .1, z * .92, (.5 + .12 * Math.sin(T * 2.6)) * (o.dim || 1), this.TINT[this.hue]);
     if (!p) { c.fillStyle = '#ffe08a'; c.beginPath(); c.arc(x, y, z * .3, 0, TAU); c.fill(); c.fillStyle = INK; for (const s of [-1, 1]) { c.beginPath(); c.arc(x + s * z * .1, y - z * .03, z * .04, 0, TAU); c.fill(); } return; }
     c.save(); c.translate(x, y); c.rotate(Math.sin(T * 1.3) * .035 + sn * .5 + (o.rot || 0)); c.scale(1 + sq + sn * .3, 1 - sq + sn * .2); const fl = Math.abs(Math.sin(T * (up || o.fast ? 17 : 8)));
     for (const [w, px] of [['hero_wl', 400], ['hero_wr', 600]]) if (PICS[w]) { const s = pic(w, qz(z)), k = .55 + .45 * fl; c.save(); c.translate((px - 500) / 1000 * z, z * .02); c.scale(k, .92 + .08 * fl); c.globalAlpha = .94; c.drawImage(s.c, -px / 1000 * z, -z * .52, z, z); c.restore(); }
@@ -203,4 +207,4 @@ const night = () => { const h = new Date().getHours(); return h >= 20 || h < 6; 
 const SECRETS = [['loskit', 'лоскіт'], ['misyats', 'сонний місяць'], ['zirka', 'зірка впала'], ['suziria', 'сузір’я'], ['melodiia', 'мелодія'], ['chainyk', 'летючий чайник']];
 const Note = { t: -9, s: '' };
 function found(id) { if (Store.secret(id)) { Note.t = T; Note.s = 'секрет!'; setTimeout(() => Snd.friend(), 500); } }
-function drawNote(c) { const q = (T - Note.t) / 2.2; if (q < 0 || q > 1) return; const a = q < .12 ? back(q / .12) : q > .85 ? (1 - q) / .15 : 1, px = clamp(H * .045, 17, 28), w = wide(Note.s, px) + px * 3.1, x = W / 2, y = scr.noteY ? scr.noteY(px) : Math.max(px * 1.3, H * .045); c.save(); c.globalAlpha = clamp(a); c.translate(x, y); c.scale(a, a); panel(c, -w / 2, -px, w, px * 2, px, '#fff4cf'); put(c, bit('star', '#ffb938'), -w / 2 + px * 1.1, 0, px / 15, T * 2); say(c, Note.s, px * .5, 0, px, 'ink'); c.restore(); }
+function drawNote(c) { const q = (T - Note.t) / 2.2; if (q < 0 || q > 1) return; const a = q < .12 ? back(q / .12) : q > .85 ? (1 - q) / .15 : 1, r = scr.noteR || clamp(H * .045, 17, 28), px = Math.min(r, 28), ww = wide(Note.s, px) + px * 1.6, w = Math.max(ww + px * 1.5, scr === Home && Home.book ? Home.book.w : 0), x = W / 2, y = scr.noteY ? scr.noteY(r) : Math.max(px * 1.3, H * .045); c.save(); c.globalAlpha = clamp(a); c.translate(x, y); c.scale(a, a); panel(c, -w / 2, -r, w, r * 2, r, '#fff4cf'); put(c, bit('star', '#ffb938'), -ww / 2 + px * .5, 0, px / 15, T * 2); say(c, Note.s, px * .8, 0, px, 'ink'); c.restore(); }

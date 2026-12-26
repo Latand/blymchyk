@@ -13,9 +13,11 @@ const Home = {
     else { L.title = clamp(H * .135, 60, 130); L.ty = H * .125; L.hz = H * .3; L.hx = W / 2; L.hy = L.ty + L.title * .45 + L.hz * .5; L.cols = 6; }
     const rows = Math.ceil(n / L.cols), top = low ? H * .4 : L.hy + L.hz * .5 + H * .015, bot = H - Math.max(m, H * .025) - L.r * 2.1, gap = low ? 4 : clamp(H * .028, 12, 30), rh = Math.min((bot - top) / rows, up ? 250 : 260), cw = Math.min((W - 2 * m) / L.cols, up ? 210 : 180), z = Math.min(cw * .8, (rh - gap - 8 - 1.55 * clamp(rh * .13, 14, 23)) / 1.3), lab = clamp(z * .19, 14, 23), hc = 1.3 * z + 8 + 1.55 * lab, all = hc * rows + gap * (rows - 1); L.z = z; L.lab = lab; L.ly = .67 * z + 8 + .775 * lab; const y0 = top + (bot - top - gap - all) / 2;
     this.btns = []; this.lv = Sums.LEVELS.map((l, i) => { const c = i % L.cols, r = Math.floor(i / L.cols), x = W / 2 + (c - (L.cols - 1) / 2) * cw, y = y0 + r * (hc + gap) + .63 * z; const o = { l, x, y, i, part: (() => { try { return clamp(Sums.part(Store.d.m, l.id) || 0); } catch (e) { return 0; } })() }; this.btns.push({ id: 'lv' + i, x, y: y + lab * .6, r: Math.min(cw * .5, (hc + gap) * .5), tap: () => { Snd.good(i); Store.d.lvl = l.id; Store.save(); Play.lvl = l.id; go(Play); } }); return o; });
-    L.by = H - Math.max(m, H * .025) - L.r; L.px = L.r * .82; this.btns.push({ id: 'snd', x: m + L.r, y: m + L.r, r: L.r + 6, tap: () => { Store.d.snd = Store.d.snd ? 0 : 1; Store.save(); if (Store.d.snd) { Snd.on(); Snd.tap(); } else Snd.close(); } });
+    L.by = H - Math.max(m, H * .025) - L.r; this.noteR = L.r; L.px = L.r * .82; this.btns.push({ id: 'snd', x: m + L.r, y: m + L.r, r: L.r + 6, tap: () => { Store.d.snd = Store.d.snd ? 0 : 1; Store.save(); if (Store.d.snd) { Snd.on(); Snd.tap(); } else Snd.close(); } });
     L.chars = []; const w = wide('Блимчик', L.title), tx = low ? W / 2 + L.hz * .12 : W / 2; let x = tx - w / 2; if (low) L.hx = x - L.hz * .55; for (const [i, ch] of [...'Блимчик'].entries()) { const cw = wide(ch, L.title); L.chars.push({ ch, i, x: x + cw / 2, w: cw }); x += cw; }
   },
+  /* a found secret is told where the book is: that is where it went */
+  noteY() { return this.L.by; },
   draw(c, dt) {
     const L = this.L, st = this.st, a = back((T - this.t0) * 2.2); st.draw(c, dt); Air.draw(c, dt);
     if (feast()) bulbs(c, 14 + 2 * L.r + 16, st.moon ? st.moon.x - st.moon.r - 16 : W - 14); if (T - this.t0 > 1.2) { Ahead.start(); Ahead.step(); }
@@ -39,8 +41,8 @@ const Home = {
 function face(c, s, x, y, z, tone, lit = 0, rot = 0) {
   if (!(z > .5)) return; s = String(s); const b = qz(z), k = z / b; put(c, paper(tone, 0, b), x, y, k, rot); if (lit > 0) { c.save(); c.globalAlpha *= clamp(lit); put(c, paper(tone, 1, b), x, y, k, rot); c.restore(); }
   if (s === SIGN.mix) return put(c, made('mix|' + b, b * .8, b * .8, g => {                                                       // four signs on one even grid
-    g.translate(b * .4, b * .4); g.scale(b / 100, b / 100); g.strokeStyle = g.fillStyle = INK; g.lineWidth = 6.6; g.lineCap = 'round'; const p = 17, l = (...a) => { g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(a[2], a[3]); g.stroke(); }, d = (a, q, r) => { g.beginPath(); g.arc(a, q, r, 0, TAU); g.fill(); };
-    l(-p - 9, -p, -p + 9, -p); l(-p, -p - 9, -p, -p + 9); l(p - 9, -p, p + 9, -p); d(-p, p, 5.4); d(p, p - 8, 5.4); d(p, p + 8, 5.4);
+    g.translate(b * .4, b * .4); g.scale(b / 100, b / 100); g.strokeStyle = g.fillStyle = INK; g.lineWidth = 7.6; g.lineCap = 'round'; const p = 17.5, l = (...a) => { g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(a[2], a[3]); g.stroke(); }, d = (a, q, r) => { g.beginPath(); g.arc(a, q, r, 0, TAU); g.fill(); };
+    l(-p - 9.5, -p, -p + 9.5, -p); l(-p, -p - 9.5, -p, -p + 9.5); l(p - 9.5, -p, p + 9.5, -p); d(-p, p, 6.3); d(p, p - 9, 6.3); d(p, p + 9, 6.3);
   }), x, y - z * .01, k, rot);
   const px = b * (s.length > 2 ? .41 : s.length > 1 ? .5 : .58); say(c, s, x, y - z * .01, px, 'ink', k, rot);
 }
