@@ -47,6 +47,7 @@ class CountBoard {
         p.twin=sides[1-p.side][i];
       });
     }
+    this.bundleTen=!!f.trays2 && f.trays2.length===2 && h.t==='add';
     this.byElement=new Map(this.cells.map(q=>[q.e,q]));
     this.recount();
   }
@@ -81,13 +82,19 @@ class CountBoard {
   mark(x,y,drag=false) {
     const cell=this.nearest(x,y,drag);
     if(!cell && !drag && (this.trayAt(x,y) || this.rowAt(x,y))) return;
-    if(!cell?.wanted || cell.pending) {
+    if(!cell?.wanted || (cell.pending && this.h.t!=='gapsub')) {
       if(!drag) { this.nudge=T; Snd.tap(); }
       return;
     }
     // With a completed ten on display, starting in the remainder means
     // 'eleven, twelve, ...'. Starting in the ten still lets us count by ones.
-    if(this.trays && !this.order.length && !this.f.topHalf(cell.v)) {
+    if(this.bundleTen && !this.f.topHalf(cell.v) && this.items.slice(0,10).some(q=>q.cells[0].pending)) {
+      // Keep the landing places free until the two groups have joined.
+      this.nudge=T;
+      return;
+    }
+    if((this.trays || this.bundleTen) && !this.f.topHalf(cell.v) &&
+       this.cells.some(q=>q.wanted && this.f.topHalf(q.v) && !q.item.n)) {
       this.batch(this.cells.filter(q=>q.wanted && this.f.topHalf(q.v)),x,y);
     }
     const item=cell.item;
@@ -175,6 +182,7 @@ class CountBoard {
         continue;
       }
       const pop=1+.13*Math.sin(Math.PI*clamp((T-(item.bump ?? -5))*3.8));
+      // The number stays under the finger, including the very last one.
       const n=String(item.n);
       if (rod) {
         put(c,rodPic(d,'g'),q.x,q.y+(5.65-5.175-.75)*d);

@@ -429,6 +429,9 @@ const Sums = (() => {
     st.c.s = arr(c.s).filter(x => STEP[x]).slice(0, ROUND);
     st.c.k = arr(c.k).filter(word).slice(0, ROUND);
     st.c.a = arr(c.a).filter(x => typeof x === 'number' && isFinite(x)).slice(0, ROUND);
+    if(o.practice) st.practice=cleanPlan(o.practice,st.n);
+    if(c.checks) st.c.checks=whole(c.checks,3);
+    if(c.small===true) st.c.small=true;
     st.c.b = whole(c.b, 2); st.c.o = whole(c.o, 2); st.c.f = whole(c.f, 2);
     st.k = [0, 1, 2, 3].map(i => r2(num(arr(o.k)[i], 0, 20, 0)));
     st.f = whole(o.f, 9);
@@ -543,6 +546,119 @@ const Sums = (() => {
     return list[Math.max(0, x)];
   }
 
+  // A demonstration, a new example, and a second independent attempt after
+  // other exercises. Each one uses an ordinary lantern in the current round.
+  // Nothing here depends on which position or colour a choice had.
+  const shape = e => e.show.join(' ').replace(/[0-9]+/g,'#');
+  const numbers = e => (e.show.join(' ').match(/[0-9]+/g)||[]).map(Number);
+  const solution = e => e.good.map(i=>String(e.opts[i])).sort().join(',');
+  const cleanPlan = (jobs,n) => arr(jobs).filter(j=>j &&
+    NAMES[j.lv] && STEP[j.id] && LADDER[j.lv]?.at?.[j.id]!==undefined &&
+    [1,2].includes(j.pass) && word(j.shape) && word(j.key) &&
+    Array.isArray(j.nums) && j.nums.length<=8 && j.nums.every(Number.isFinite) &&
+    Array.isArray(j.avoid) && j.avoid.length<=2 && j.avoid.every(word) &&
+    Number.isInteger(j.due) && j.due>=n-16 && j.due<=n+3).slice(-4);
+
+  // Called once on completion. A correction is not an independent success.
+  // A failed check can get a second chance later, never an endless chain.
+  function practice(st,e,helped) {
+    if(!e || !STEP[e.step] || !st.c || LADDER[st.c.l]?.at?.[e.step]===undefined) return;
+    const lv=st.c.l;
+    // After help with the first groups, keep the rest of this introductory
+    // round countable. The following rounds keep the usual full tables.
+    if(helped && (lv==='mul'||lv==='dil') && st.l[lv]?.[1]<=ROUND) st.c.small=true;
+    if(e.check===2 || (e.check!==1 && !helped)) return;
+    const pass=e.check===1 ? 2 : 1;
+    const jobs=cleanPlan(st.practice,st.n);
+    const job={lv,id:e.step,shape:shape(e),nums:numbers(e),key:twin(e.key),pass,
+      avoid:[...(pass===2 && word(e.previous) ? [e.previous] : []),solution(e)],
+      due:st.n+(pass===2?2:0)};
+    // Keep one immediate request per level, with room for delayed recall.
+    st.practice=jobs.filter(j=>j.lv!==lv || j.pass!==pass || (pass===2 && j.id!==e.step));
+    st.practice.push(job);
+    st.practice=st.practice.slice(-4);
+  }
+
+  function countable(q) {
+    const small=e=>Math.max(+e[0],e.length>1?calc(...e):0)<=20;
+    if(q.k==='cmp') return small(q.l) && small(q.r);
+    if(q.k==='pair') return q.total<=20;
+    if(q.k==='chain') return result(q)<=20;
+    return small([q.a,q.o,q.b]);
+  }
+
+  function follow(st,lv,R,i) {
+    if(!st.practice?.length) return null;
+    const c=st.c;
+    st.practice=cleanPlan(st.practice,st.n);
+    if(st.f>1 || (c.checks||0)>=3) return null;
+    for(const job of st.practice.slice().sort((a,b)=>a.pass-b.pass || a.due-b.due)) {
+      if(job.lv!==lv || job.due>st.n) continue;
+      const s=STEP[job.id];
+      // Preserve variety, especially when the previous item was a retry.
+      if(count(c.s,s.id)>=3 || s.id===c.s[i-1] && (s.id===c.s[i-2] || job.pass===2)) continue;
+      const queued=st.q.filter(x=>x[2]<ROUND && x[0]!==s.id);
+      if(!plain(s)) {
+        const past=c.s.filter(id=>!plain(STEP[id])).length;
+        const later=queued.filter(x=>!plain(STEP[x[0]])).length;
+        if(past+later>=3 || i>=2 && !plain(STEP[c.s[i-1]]) && !plain(STEP[c.s[i-2]])) continue;
+      }
+      let pick=null, low=Infinity;
+      const seen=new Set();
+      for(let k=0;k<100;k++) {
+        const q=s.raw(R);
+        if(!q || c.small && !countable(q)) continue;
+        const key=twin(name(q));
+        if(key===job.key || seen.has(key) || c.k.includes(key)) continue;
+        seen.add(key);
+        const {ex}=build(s,q,R,st);
+        const answer=solution(ex);
+        if(shape(ex)!==job.shape || job.avoid.includes(answer)) continue;
+        // A one-digit keypad entry submits immediately. The first digit of
+        // the previous result must not solve the next problem by accident.
+        if(/^\d+$/.test(answer) && job.avoid.some(v=>v.startsWith(answer))) continue;
+        const values=numbers(ex);
+        // Keep the operation, the place of the blank and the kind of regrouping.
+        if(q.k==='sum' && (q.o===P || q.o===N)) {
+          const regroup=([a,b])=>q.o===P ? a%10+b%10>=10 : a%10<b%10;
+          if(regroup(job.nums)!==regroup(values)) continue;
+        }
+        const distance=values.reduce((d,x,j)=>d+Math.abs(x-job.nums[j]),0);
+        const same=values.filter((x,j)=>x===job.nums[j]).length;
+        if(!distance) continue;
+        // Prefer a small, visible change first, then change both numbers.
+        let cost=job.pass===1 ? distance - Math.min(same,1)*3 : same*6+Math.abs(distance-4);
+        if(st.r.includes(key)) cost+=80;
+        if(answer===String(c.a[i-1])) cost+=20;
+        if(cost<low) { pick={ex,q,key}; low=cost; }
+      }
+      st.practice.splice(st.practice.indexOf(job),1);
+      // Some lessons always give the same total (e.g. make ten). Never
+      // present a repeated answer as evidence of transfer.
+      if(!pick) continue;
+      const {ex,q,key}=pick;
+      ex.check=job.pass;
+      let pos=0;
+      ex.changed=[];
+      ex.show.forEach((token,index)=>{
+        const values=token.match(/[0-9]+/g)||[];
+        if(values.some((v,j)=>Number(v)!==job.nums[pos+j])) ex.changed.push(index);
+        pos+=values.length;
+      });
+      if(job.pass===1) ex.previous=job.avoid[0];
+      if(ex.kind!=='pair' && ex.kind!=='cmp') ex.own=true;
+      c.checks=(c.checks||0)+1;
+      if(st.q.some(x=>x[0]===s.id)) {
+        st.q=st.q.filter(x=>x[0]!==s.id);
+        c.b=1;
+      }
+      c.s.push(s.id); c.k.push(key); c.a.push(result(q));
+      st.r.push(key); if(st.r.length>MEM) st.r.shift();
+      return ex;
+    }
+    return null;
+  }
+
   function next(st, lv, R, i) {
     st = mend(st);
     lv = known(lv);
@@ -552,10 +668,16 @@ const Sums = (() => {
     c.s.length = Math.min(c.s.length, i); c.k.length = Math.min(c.k.length, i); c.a.length = Math.min(c.a.length, i);
     let step = null, sign = '';
     c.b = 0;
+    const check=follow(st,lv,R,i);
+    if(check) return check;
     const due = st.q.findIndex(x => x[2] <= i);
     if (due >= 0 && i > 0) {
       const x = st.q.splice(due, 1)[0], s = STEP[x[0]];
-      if (st.f > 1 && x[3] === 1) { x[2] = i + 2 < ROUND ? i + 2 : 20; if (L.at[x[0]] <= place(st, lv)[0] + 2) st.q.push(x); }           // two wrong in a row: first something easier
+      if(c.checks && !plain(s) && (c.s.filter(id=>!plain(STEP[id])).length>=3 ||
+          i>=2 && !plain(STEP[c.s[i-1]]) && !plain(STEP[c.s[i-2]]))) {
+        x[2]=ROUND; st.q.push(x);
+      }
+      else if (st.f > 1 && x[3] === 1) { x[2] = i + 2 < ROUND ? i + 2 : 20; if (L.at[x[0]] <= place(st, lv)[0] + 2) st.q.push(x); }           // two wrong in a row: first something easier
       else if (st.f > 1) { if (i + 1 < ROUND) { x[2] = i + 1; st.q.push(x); } }                                     // the smaller brick waits for a success too
       else { step = s; sign = x[1]; c.b = x[3]; }
     }
@@ -574,6 +696,7 @@ const Sums = (() => {
     for (let t = 0; t < 400 && !known1; t++) {
       const q = draw(step, R), k = twin(name(q));
       let p = c.k.includes(k) ? 1e6 : old.has(k) ? 1e4 + old.get(k) : 0;
+      if(c.small && !countable(q)) p+=1e5;
       if (t < 60 && p < 1e4) {
         if (sign && signOf(q) !== sign) p += 40;
         const a = result(q);
@@ -582,6 +705,23 @@ const Sums = (() => {
       }
       if (p < cost) { cost = p; best = q; }
       if (!cost || t >= 60 && cost < 1e4) break;
+    }
+    // Some tables only have one small example, e.g. 2 · 10. Switch
+    // tables rather than repeating that example or jumping straight to 70.
+    if(c.small && !countable(best)) {
+      let alt;
+      for(const k of mix(R,[2,3,4,5])) {
+        const s=STEP[lv+'-'+k];
+        if(!s || !fits(st,s,i,true)) continue;
+        for(let j=2;k*j<=20;j++) {
+          const q=lv==='mul'?sum(j,T,k):sum(k*j,D,k);
+          const key=twin(name(q));
+          if(c.k.includes(key)) continue;
+          const cost=(old.has(key)?5:0)+(c.a.slice(-2).includes(result(q))?3:0)+R();
+          if(!alt || cost<alt.cost) alt={s,q,cost};
+        }
+      }
+      if(alt) { step=alt.s;best=alt.q;known1=null;c.b=0; }
     }
     const b = build(step, best, R, st), key = twin(b.ex.key);
     if (b.rank >= 0) st.k = st.k.map((x, j) => r2(x * .95 + (j === b.rank ? 1 : 0)));
@@ -686,5 +826,5 @@ const Sums = (() => {
   const done = (st, lv) => part(st, lv) >= 1;
   const after = lv => { const k = Object.keys(NAMES); return k[Math.min(k.length - 1, Math.max(0, k.indexOf(lv)) + 1)]; };
 
-  return { LEVELS, fresh, fix, start, next, mark, part, done, after };
+  return { LEVELS, fresh, fix, start, next, mark, practice, part, done, after };
 })();

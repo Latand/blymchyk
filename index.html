@@ -597,6 +597,9 @@ const Sums = (() => {
     st.c.s = arr(c.s).filter(x => STEP[x]).slice(0, ROUND);
     st.c.k = arr(c.k).filter(word).slice(0, ROUND);
     st.c.a = arr(c.a).filter(x => typeof x === 'number' && isFinite(x)).slice(0, ROUND);
+    if(o.practice) st.practice=cleanPlan(o.practice,st.n);
+    if(c.checks) st.c.checks=whole(c.checks,3);
+    if(c.small===true) st.c.small=true;
     st.c.b = whole(c.b, 2); st.c.o = whole(c.o, 2); st.c.f = whole(c.f, 2);
     st.k = [0, 1, 2, 3].map(i => r2(num(arr(o.k)[i], 0, 20, 0)));
     st.f = whole(o.f, 9);
@@ -711,6 +714,119 @@ const Sums = (() => {
     return list[Math.max(0, x)];
   }
 
+  // A demonstration, a new example, and a second independent attempt after
+  // other exercises. Each one uses an ordinary lantern in the current round.
+  // Nothing here depends on which position or colour a choice had.
+  const shape = e => e.show.join(' ').replace(/[0-9]+/g,'#');
+  const numbers = e => (e.show.join(' ').match(/[0-9]+/g)||[]).map(Number);
+  const solution = e => e.good.map(i=>String(e.opts[i])).sort().join(',');
+  const cleanPlan = (jobs,n) => arr(jobs).filter(j=>j &&
+    NAMES[j.lv] && STEP[j.id] && LADDER[j.lv]?.at?.[j.id]!==undefined &&
+    [1,2].includes(j.pass) && word(j.shape) && word(j.key) &&
+    Array.isArray(j.nums) && j.nums.length<=8 && j.nums.every(Number.isFinite) &&
+    Array.isArray(j.avoid) && j.avoid.length<=2 && j.avoid.every(word) &&
+    Number.isInteger(j.due) && j.due>=n-16 && j.due<=n+3).slice(-4);
+
+  // Called once on completion. A correction is not an independent success.
+  // A failed check can get a second chance later, never an endless chain.
+  function practice(st,e,helped) {
+    if(!e || !STEP[e.step] || !st.c || LADDER[st.c.l]?.at?.[e.step]===undefined) return;
+    const lv=st.c.l;
+    // After help with the first groups, keep the rest of this introductory
+    // round countable. The following rounds keep the usual full tables.
+    if(helped && (lv==='mul'||lv==='dil') && st.l[lv]?.[1]<=ROUND) st.c.small=true;
+    if(e.check===2 || (e.check!==1 && !helped)) return;
+    const pass=e.check===1 ? 2 : 1;
+    const jobs=cleanPlan(st.practice,st.n);
+    const job={lv,id:e.step,shape:shape(e),nums:numbers(e),key:twin(e.key),pass,
+      avoid:[...(pass===2 && word(e.previous) ? [e.previous] : []),solution(e)],
+      due:st.n+(pass===2?2:0)};
+    // Keep one immediate request per level, with room for delayed recall.
+    st.practice=jobs.filter(j=>j.lv!==lv || j.pass!==pass || (pass===2 && j.id!==e.step));
+    st.practice.push(job);
+    st.practice=st.practice.slice(-4);
+  }
+
+  function countable(q) {
+    const small=e=>Math.max(+e[0],e.length>1?calc(...e):0)<=20;
+    if(q.k==='cmp') return small(q.l) && small(q.r);
+    if(q.k==='pair') return q.total<=20;
+    if(q.k==='chain') return result(q)<=20;
+    return small([q.a,q.o,q.b]);
+  }
+
+  function follow(st,lv,R,i) {
+    if(!st.practice?.length) return null;
+    const c=st.c;
+    st.practice=cleanPlan(st.practice,st.n);
+    if(st.f>1 || (c.checks||0)>=3) return null;
+    for(const job of st.practice.slice().sort((a,b)=>a.pass-b.pass || a.due-b.due)) {
+      if(job.lv!==lv || job.due>st.n) continue;
+      const s=STEP[job.id];
+      // Preserve variety, especially when the previous item was a retry.
+      if(count(c.s,s.id)>=3 || s.id===c.s[i-1] && (s.id===c.s[i-2] || job.pass===2)) continue;
+      const queued=st.q.filter(x=>x[2]<ROUND && x[0]!==s.id);
+      if(!plain(s)) {
+        const past=c.s.filter(id=>!plain(STEP[id])).length;
+        const later=queued.filter(x=>!plain(STEP[x[0]])).length;
+        if(past+later>=3 || i>=2 && !plain(STEP[c.s[i-1]]) && !plain(STEP[c.s[i-2]])) continue;
+      }
+      let pick=null, low=Infinity;
+      const seen=new Set();
+      for(let k=0;k<100;k++) {
+        const q=s.raw(R);
+        if(!q || c.small && !countable(q)) continue;
+        const key=twin(name(q));
+        if(key===job.key || seen.has(key) || c.k.includes(key)) continue;
+        seen.add(key);
+        const {ex}=build(s,q,R,st);
+        const answer=solution(ex);
+        if(shape(ex)!==job.shape || job.avoid.includes(answer)) continue;
+        // A one-digit keypad entry submits immediately. The first digit of
+        // the previous result must not solve the next problem by accident.
+        if(/^\d+$/.test(answer) && job.avoid.some(v=>v.startsWith(answer))) continue;
+        const values=numbers(ex);
+        // Keep the operation, the place of the blank and the kind of regrouping.
+        if(q.k==='sum' && (q.o===P || q.o===N)) {
+          const regroup=([a,b])=>q.o===P ? a%10+b%10>=10 : a%10<b%10;
+          if(regroup(job.nums)!==regroup(values)) continue;
+        }
+        const distance=values.reduce((d,x,j)=>d+Math.abs(x-job.nums[j]),0);
+        const same=values.filter((x,j)=>x===job.nums[j]).length;
+        if(!distance) continue;
+        // Prefer a small, visible change first, then change both numbers.
+        let cost=job.pass===1 ? distance - Math.min(same,1)*3 : same*6+Math.abs(distance-4);
+        if(st.r.includes(key)) cost+=80;
+        if(answer===String(c.a[i-1])) cost+=20;
+        if(cost<low) { pick={ex,q,key}; low=cost; }
+      }
+      st.practice.splice(st.practice.indexOf(job),1);
+      // Some lessons always give the same total (e.g. make ten). Never
+      // present a repeated answer as evidence of transfer.
+      if(!pick) continue;
+      const {ex,q,key}=pick;
+      ex.check=job.pass;
+      let pos=0;
+      ex.changed=[];
+      ex.show.forEach((token,index)=>{
+        const values=token.match(/[0-9]+/g)||[];
+        if(values.some((v,j)=>Number(v)!==job.nums[pos+j])) ex.changed.push(index);
+        pos+=values.length;
+      });
+      if(job.pass===1) ex.previous=job.avoid[0];
+      if(ex.kind!=='pair' && ex.kind!=='cmp') ex.own=true;
+      c.checks=(c.checks||0)+1;
+      if(st.q.some(x=>x[0]===s.id)) {
+        st.q=st.q.filter(x=>x[0]!==s.id);
+        c.b=1;
+      }
+      c.s.push(s.id); c.k.push(key); c.a.push(result(q));
+      st.r.push(key); if(st.r.length>MEM) st.r.shift();
+      return ex;
+    }
+    return null;
+  }
+
   function next(st, lv, R, i) {
     st = mend(st);
     lv = known(lv);
@@ -720,10 +836,16 @@ const Sums = (() => {
     c.s.length = Math.min(c.s.length, i); c.k.length = Math.min(c.k.length, i); c.a.length = Math.min(c.a.length, i);
     let step = null, sign = '';
     c.b = 0;
+    const check=follow(st,lv,R,i);
+    if(check) return check;
     const due = st.q.findIndex(x => x[2] <= i);
     if (due >= 0 && i > 0) {
       const x = st.q.splice(due, 1)[0], s = STEP[x[0]];
-      if (st.f > 1 && x[3] === 1) { x[2] = i + 2 < ROUND ? i + 2 : 20; if (L.at[x[0]] <= place(st, lv)[0] + 2) st.q.push(x); }           // two wrong in a row: first something easier
+      if(c.checks && !plain(s) && (c.s.filter(id=>!plain(STEP[id])).length>=3 ||
+          i>=2 && !plain(STEP[c.s[i-1]]) && !plain(STEP[c.s[i-2]]))) {
+        x[2]=ROUND; st.q.push(x);
+      }
+      else if (st.f > 1 && x[3] === 1) { x[2] = i + 2 < ROUND ? i + 2 : 20; if (L.at[x[0]] <= place(st, lv)[0] + 2) st.q.push(x); }           // two wrong in a row: first something easier
       else if (st.f > 1) { if (i + 1 < ROUND) { x[2] = i + 1; st.q.push(x); } }                                     // the smaller brick waits for a success too
       else { step = s; sign = x[1]; c.b = x[3]; }
     }
@@ -742,6 +864,7 @@ const Sums = (() => {
     for (let t = 0; t < 400 && !known1; t++) {
       const q = draw(step, R), k = twin(name(q));
       let p = c.k.includes(k) ? 1e6 : old.has(k) ? 1e4 + old.get(k) : 0;
+      if(c.small && !countable(q)) p+=1e5;
       if (t < 60 && p < 1e4) {
         if (sign && signOf(q) !== sign) p += 40;
         const a = result(q);
@@ -750,6 +873,23 @@ const Sums = (() => {
       }
       if (p < cost) { cost = p; best = q; }
       if (!cost || t >= 60 && cost < 1e4) break;
+    }
+    // Some tables only have one small example, e.g. 2 · 10. Switch
+    // tables rather than repeating that example or jumping straight to 70.
+    if(c.small && !countable(best)) {
+      let alt;
+      for(const k of mix(R,[2,3,4,5])) {
+        const s=STEP[lv+'-'+k];
+        if(!s || !fits(st,s,i,true)) continue;
+        for(let j=2;k*j<=20;j++) {
+          const q=lv==='mul'?sum(j,T,k):sum(k*j,D,k);
+          const key=twin(name(q));
+          if(c.k.includes(key)) continue;
+          const cost=(old.has(key)?5:0)+(c.a.slice(-2).includes(result(q))?3:0)+R();
+          if(!alt || cost<alt.cost) alt={s,q,cost};
+        }
+      }
+      if(alt) { step=alt.s;best=alt.q;known1=null;c.b=0; }
     }
     const b = build(step, best, R, st), key = twin(b.ex.key);
     if (b.rank >= 0) st.k = st.k.map((x, j) => r2(x * .95 + (j === b.rank ? 1 : 0)));
@@ -854,7 +994,7 @@ const Sums = (() => {
   const done = (st, lv) => part(st, lv) >= 1;
   const after = lv => { const k = Object.keys(NAMES); return k[Math.min(k.length - 1, Math.max(0, k.indexOf(lv)) + 1)]; };
 
-  return { LEVELS, fresh, fix, start, next, mark, part, done, after };
+  return { LEVELS, fresh, fix, start, next, mark, practice, part, done, after };
 })();
 
 /* Paper lanterns, their poles, the light they give. All in units of the thing itself, origin given by the caller. */
@@ -4517,6 +4657,15 @@ const Help = {
     this.replay=null;
     c.globalAlpha = this.a * Math.min(1, i ? ease(q * 3) : 1) * (i < this.list.length - 1 ? 1 - ease((q - f.dur - 1.2) * 3) : 1); this.paint(c, f, q, d, x0, y0, this.t - lim);
     if(this.ready || (early && this.board.order.length)) this.board.draw(c,this.t-lim);
+    // During subtraction the animated finger shows what the demonstration
+    // removes. Once it stops, the counting hand points at what remains.
+    if(this.h && f.crossOut && f.rings && q<f.half && !this.ready) {
+      const next=Object.values(f.rings).find(r=>q>=r.q[0].t-.30 && q<r.q[0].t);
+      if(next) {
+        const beat=clamp((q-next.q[0].t+.30)/.30);
+        Book.finger(c,x0+next.x*d,y0+next.y*d,clamp(d*2.3,76,128),beat);
+      }
+    }
     if (f.share?.length && q > f.half && d < 28 && this.step===2) {
       const count = f.share.length, zoom = ease((q-f.half)*2.3);
       const unit = lerp(d, Math.min(38,(R.w-16)/(count+.9)),zoom);
@@ -4599,6 +4748,10 @@ const Help = {
         }
         c.restore();
       } else if (e.type === 'r') { const p = rodPic(d, s.k); c.drawImage(p.c, x - p.w / 2, y - .75 * d, p.w, p.h); } else if (e.type === 'n') {
+        // Keep the running row labels out of a child's free count. Restore
+        // them when the whole array has been fitted together in row order.
+        if (this.ready && this.h.t==='mul' && s.k!=='+' && !this.board.grouped &&
+            this.board.order.length && (!this.board.done || this.board.order.some((id,j)=>id!==j))) continue;
         const total=this.ready && this.board.done && s.k==='?';
         say(c,total ? String(this.board.totals[0]) : s.k,x,y,e.px*d,e.gold||total?'gold':'pale',s.z);
       } else if (e.type === 's') { shine(c, x, y, d * 2.2, .5 * s.a); say(c, s.k, x, y, d * 4.6, 'gold', s.z); }
@@ -4660,6 +4813,7 @@ class CountBoard {
         p.twin=sides[1-p.side][i];
       });
     }
+    this.bundleTen=!!f.trays2 && f.trays2.length===2 && h.t==='add';
     this.byElement=new Map(this.cells.map(q=>[q.e,q]));
     this.recount();
   }
@@ -4694,13 +4848,19 @@ class CountBoard {
   mark(x,y,drag=false) {
     const cell=this.nearest(x,y,drag);
     if(!cell && !drag && (this.trayAt(x,y) || this.rowAt(x,y))) return;
-    if(!cell?.wanted || cell.pending) {
+    if(!cell?.wanted || (cell.pending && this.h.t!=='gapsub')) {
       if(!drag) { this.nudge=T; Snd.tap(); }
       return;
     }
     // With a completed ten on display, starting in the remainder means
     // 'eleven, twelve, ...'. Starting in the ten still lets us count by ones.
-    if(this.trays && !this.order.length && !this.f.topHalf(cell.v)) {
+    if(this.bundleTen && !this.f.topHalf(cell.v) && this.items.slice(0,10).some(q=>q.cells[0].pending)) {
+      // Keep the landing places free until the two groups have joined.
+      this.nudge=T;
+      return;
+    }
+    if((this.trays || this.bundleTen) && !this.f.topHalf(cell.v) &&
+       this.cells.some(q=>q.wanted && this.f.topHalf(q.v) && !q.item.n)) {
       this.batch(this.cells.filter(q=>q.wanted && this.f.topHalf(q.v)),x,y);
     }
     const item=cell.item;
@@ -4788,6 +4948,7 @@ class CountBoard {
         continue;
       }
       const pop=1+.13*Math.sin(Math.PI*clamp((T-(item.bump ?? -5))*3.8));
+      // The number stays under the finger, including the very last one.
       const n=String(item.n);
       if (rod) {
         put(c,rodPic(d,'g'),q.x,q.y+(5.65-5.175-.75)*d);
@@ -5086,7 +5247,7 @@ const Play = {
   ask(again) {
     let e = again || null; for (let k = 0; k < 3 && !e; k++) try { e = Sums.next(Store.d.m, this.lvl, Math.random, this.n); if (!e || !e.opts || !e.good) e = null; } catch (z) { console.error(z); }
     if (!e) { const a = 2 + Math.floor(Math.random() * 7), b = 1 + Math.floor(Math.random() * 8), r = a + b; e = { kind: 'sum', show: [a, '+', b, '=', '?'].map(String), full: [a, '+', b, '=', r].map(String), opts: [r + 1, r, r + 2, r - 1].map(String), good: [1], help: { t: 'add', a, b } }; }
-    this.ex = e; this.t0 = T; this.miss = 0; this.missT = -9; this.marked = 0; this.aided = 0; this.skipHint=false; this.sel = -1; this.selT = -9; this.tip = -1; this.pairRight=false; this.filled = null; this.typed = ''; this.bigDigit = null; this.drag = null; this.pa = null; this.oops = null; Help.close(); this.tone = Math.floor(Math.random() * 6); this.own = !!e.own && e.kind !== 'pair' && e.good.length === 1; this.phase = 'ask'; this.touched = T; this.deal(); this.layout(); if (this.n === this.teaAt) this.tea = { t: T + 1.5, y: H * (.36 + Math.random() * .06), poured: 0 }; this.keep(this.half());
+    this.ex = e; this.t0 = T; this.miss = 0; this.missT = -9; this.marked = 0; this.aided = e.sawHelp ? 1 : 0; this.skipHint=!!e.check; this.sel = -1; this.selT = -9; this.tip = -1; this.pairRight=false; this.filled = null; this.typed = ''; this.bigDigit = null; this.drag = null; this.pa = null; this.oops = null; Help.close(); this.tone = Math.floor(Math.random() * 6); this.own = !!e.own && e.kind !== 'pair' && e.good.length === 1; this.phase = 'ask'; this.touched = T; this.deal(); this.layout(); if (this.n === this.teaAt) this.tea = { t: T + 1.5, y: H * (.36 + Math.random() * .06), poured: 0 }; this.keep(this.half()); Store.save();
   },
   /* the lanterns to choose from: the answers, or the ten digits when she writes the answer herself */
   deal() { const s = this.tone, a = this.own ? [...'1234567890'] : this.ex.opts; this.dealT = T; this.o = a.map((v, i) => ({ v: String(v), i, tone: (i + s) % 5, off: 0, wob: -9, dx: 0, dy: 0 })); },
@@ -5094,7 +5255,7 @@ const Play = {
     const m = EDGE, r = clamp(Math.min(W, H) * .052, 20, 29), up = W / H < .85, low = H < 460, e = this.ex, L = this.L = { r, up, low }; this.bigDigit = null; if (!e) return; const n = this.o.length, own = this.own, rows = own && up ? 2 : 1, k = n / rows, gap = own ? clamp(W * .012, 5, 14) : clamp(W * .022, 7, 34), z = L.z = Math.min(own ? H * (up ? .12 : low ? .2 : .15) : low ? H * .22 : H * .185, (W - 2 * m - (k - 1) * gap) / k / 1.02); L.oy = H - (low ? 8 : Math.max(10, H * .022)) - z * .64; L.top = L.oy - (rows - 1) * z * 1.32;
     this.o.forEach((o, i) => { const c = i % k; o.cx = o.x = W / 2 + (c - (k - 1) / 2) * (z * 1.02 + gap); o.cz = z; o.cy = o.y = i < k && rows > 1 ? L.top : L.oy; });
     /* the example always stands in the middle; both sides keep the same room */
-    const moon = this.st.moon, side = up ? m : Math.max(m + 2 * r + 14, moon ? W - moon.x + moon.r + 22 : 0); L.hz = up ? Math.min(W * .36, H * (own ? .16 : .19)) : low ? H * .36 : H * .27; const cap = up ? H * .13 : low ? H * .23 : H * .17, room = up ? W - 2 * m : W - 2 * side - L.hz * .86 - 16, vals = this.o.length && e.kind !== 'cmp' ? (own ? [e.opts[e.good[0]]] : e.opts).map(String) : [], hw = clamp(Math.max(0, ...vals.map(v => wide(v, 1))) + .06, 1, 1.3);
+    const moon = this.st.moon, side = up ? m : Math.max(m + 2 * r + 14, moon ? W - moon.x + moon.r + 22 : 0); L.hz = up ? Math.min(W * .36, H * (own ? .16 : .19)) : low ? H * .36 : H * .27; const cap = up ? H * .13 : low ? H * .23 : H * .17, room = up ? W - 2 * m : W - 2 * side - L.hz * .86 - 16, vals = this.o.length && e.kind !== 'cmp' ? (own ? [e.opts[e.good[0]]] : e.opts).map(String) : [], hw = own ? Math.max(1,String(vals[0]).length*.68) : clamp(Math.max(0, ...vals.map(v => wide(v, 1))) + .06, 1, 1.3);
     const set = fs => { let x = 0; const a = e.show.map((s, i) => { const hole = s === '?', w = hole ? fs * hw : wide(s, fs), q = { s, hole, i, w, x: x + w / 2 }; x += w + fs * .27; return q; }); return [a, x - fs * .27]; }; let fs = cap, [tk, w] = set(100); fs = Math.min(cap, room / w * 100); [tk, w] = set(fs); L.fs = fs; L.w = w; L.hw = hw;
     let x0; if (up) { L.hx = W / 2; L.hy = Math.max(L.hz * .53, m + r); L.ty = L.hy + L.hz * .47 + fs * .68; x0 = W / 2 - w / 2; } else { const all = L.hz * .86 + 16 + w, l = (W - all) / 2; L.hx = l + L.hz * .43; L.ty = low ? H * .19 : H * .185; L.hy = L.ty + (low ? 2 : 0); x0 = l + L.hz * .86 + 16; } tk.forEach(q => { q.x += x0; }); this.tk = tk; L.x0 = x0;
     L.br = clamp(L.hz * .16, 16, 25); L.bx = L.hx + L.hz * (up ? .5 : .34); L.by = L.hy + L.hz * .36;
@@ -5156,7 +5317,10 @@ const Play = {
     put(c,pic(this.goal.id,52,Store.d.f[this.goal.id] ? 'full' : 'shade'),288,-jump*12,1.85+jump*.28);
     c.restore();
   },
-  help(step) { if (!this.miss) this.aided = 1; if (this.ex.kind === 'pair') {
+  help(step) { if (!this.miss) {
+      this.aided=1; this.ex.sawHelp=true;
+      this.keep(this.half());
+    } if (this.ex.kind === 'pair') {
       if(!this.ex.good.includes(this.sel)) { this.sel=-1; this.tip=this.ex.good[0]; }
     } Help.open(this.aid(), step || (this.miss > 1 ? 2 : 1)); Snd.lift(); },
   /* the example itself */
@@ -5183,12 +5347,37 @@ const Play = {
       c.restore(); }
     if (a <= 0) return; c.save(); c.globalAlpha = a; let hole = 0;
     for (const q of this.tk) {
-      if (!q.hole) { const far = this.phase === 'ask' && Help.h && Help.list.length > 1 && Help.i === 0 && q.i > 2 ? Help.a * .62 : 0; c.globalAlpha = a * (1 - far); if (this.bigDigit && this.bigDigit.q === q) this.digit(c, q); else say(c, q.s, q.x, L.ty + dy, fs, 'big'); c.globalAlpha = a; continue; }
+      if (!q.hole) { const far = this.phase === 'ask' && Help.h && Help.list.length > 1 && Help.i === 0 && q.i > 2 ? Help.a * .62 : 0; c.globalAlpha = a * (1 - far); if (this.bigDigit && this.bigDigit.q === q) this.digit(c, q); else {
+          // Only after a mistake: show which quantity changed since the model.
+          const changed=this.miss && T-this.missT<2.8 && this.ex.changed?.includes(q.i);
+          say(c,q.s,q.x,L.ty+dy,fs,changed?'gold':'big');
+        }
+        c.globalAlpha=a; continue; }
       const v = this.filled ? this.filled[hole] : this.own ? this.typed : hole === (this.pairRight?1:0) && this.sel >= 0 ? this.o[this.sel].v : '', done = this.filled || v && !this.own; hole++; const max = fs * (L.hw - .02), px = v ? fs * Math.min(1, max / wide(v, fs)) : fs;
       if (done) { const k = this.filled ? back((T - this.fillT) * 4) : back((T - this.selT) * 4); say(c, v, q.x, L.ty + dy, px, 'gold', .6 + .4 * k); continue; }
+      if(this.own) {
+        // Every key is one digit. Show all of the slots before the first tap.
+        const n=String(this.ex.opts[this.ex.good[0]]).length;
+        const step=Math.min(fs*.78,q.w/n), w=step*.91, h=fs*.9;
+        for(let j=0;j<n;j++) {
+          const x=q.x+(j-(n-1)/2)*step, y=L.ty+dy;
+          const focus=j===v.length, filled=j<v.length;
+          c.save();
+          if(focus) shine(c,x,y,fs*.95,.45);
+          panel(c,x-w*.5,y-h*.5,w,h,step*.23,filled?'#ffda75':'#29195e');
+          c.strokeStyle=focus?'#ffeb9e':filled?'#fff5c7':'#978bc7';
+          c.lineWidth=clamp(fs*.045,1.8,3.5);
+          if(!filled) c.setLineDash([step*.14,step*.12]);
+          c.stroke();
+          if(filled) say(c,v[j],x,y,Math.min(step*1.12,fs*.78),'ink');
+          else if(focus) say(c,'?',x,y,step*.86,'pale');
+          else panel(c,x-w*.25,y+h*.24,w*.5,fs*.045,2,'#a497ce');
+          c.restore();
+        }
+        continue;
+      }
       const near = d && d.p.far && Math.hypot(d.p.x - q.x, d.p.y - L.ty) < fs * .95, s = made(`hole|${Math.round(fs)}`, fs * 1.3, fs * 1.4, g => { g.translate(fs * .65, fs * .7); g.scale(fs / 122, fs / 122); lanternPath(g); g.fillStyle = 'rgba(30,18,86,.42)'; g.fill(); g.lineWidth = 6.5; g.strokeStyle = '#ffe9a8'; g.setLineDash && g.setLineDash([15, 11]); g.lineCap = 'round'; g.stroke(); }); shine(c, q.x, L.ty + dy, fs * (near ? 1.1 : .8), near ? .75 : .3 + .16 * Math.sin(T * 4)); const ask = this.sel >= 0 ? .07 : .025; put(c, s, q.x, L.ty + dy, 1 + ask * Math.sin(T * 5) + (near ? .1 : 0)); const op = this.oops && T - this.oops.t < 1.1 ? this.oops : 0, was = op && (T - op.t) / 1.1;
       if (op) { c.globalAlpha = a * (1 - ease((was - .55) * 2.2)); say(c, op.v, q.x + Math.sin(was * 30) * fs * .05 * (1 - was), L.ty + dy, Math.min(fs * .72, fs * .84 / wide(op.v, 1)), 'pale'); c.globalAlpha = a; }
-      else if (v) { const n = String(this.ex.opts[this.ex.good[0]]).length, all = Math.min(fs * .72, fs * .8 / wide('0'.repeat(n), 1)), dw = wide('0', all); for (let i = 0; i < n; i++) { const x = q.x + (i - (n - 1) / 2) * dw; if (i < v.length) say(c, v[i], x, L.ty + dy, all, 'gold', i === v.length - 1 ? .8 + .2 * back((T - this.selT) * 5) : 1); else if (i === v.length) { const h = all * .09, y = L.ty + dy + all * .4; c.globalAlpha = a * (.68 + .32 * Math.sin(T * 5)); panel(c, x - dw * .36, y - h / 2, dw * .72, h, h / 2, '#fff6da'); c.globalAlpha = a; } } }   // a light line waits for the next digit
       else say(c, '?', q.x, L.ty + dy, fs * .58, 'pale');
     }
     c.restore();
@@ -5211,6 +5400,20 @@ const Play = {
     const L = this.L, e = this.ex, vis = this.phase === 'ask' ? 1 : 0, still = Help.h ? Math.min(Help.rest() - 1.2, T - this.touched) : T - this.touched - 10, wait = still > 0 && still < 1.2, tells = this.tells(), later = [], one = o => {
       const a = vis ? back((T - Math.max(this.t0, this.dealT) - .15 - o.i * (this.own ? .03 : .06)) * 3.2) : 1 - ease((T - this.fillT) * 4), sel = this.sel === o.i; if (a <= 0 || o.gone) return; const mv = L.low && !L.up ? 1 : 0, z = o.cz = lerp(L.z, o.hz || L.z, mv), w = T - o.wob < .5 ? Math.sin((T - o.wob) * 38) * (1 - (T - o.wob) * 2) * .16 : 0, held = this.drag && this.drag.o === o;
       if (!held) { const s = Math.pow(.0005, dt); o.dx *= s; o.dy *= s; } const X = (o.cx = lerp(o.x, o.hx || o.x, mv)) + o.dx; let y = (o.cy = (mv ? lerp(o.y, o.hy || o.y, mv) : o.y)) + Math.sin(T * 1.6) * z * .01 + o.off * z * .05 - (sel ? z * .2 : 0) + o.dy; if (wait && !o.off) { const h = still - o.i * (this.own ? .06 : .13); if (h > 0 && h < .5) y -= Math.sin(h * TAU) * z * .12; }
+      if (this.own) {
+        // Keycaps distinguish composing a number from choosing a whole lantern.
+        const press=pressed==='o'+o.i && !held;
+        c.save(); c.translate(X,y); c.scale(a,a);
+        const w=z*.96, h=z*1.03, r=z*.26;
+        panel(c,-w/2,-h/2+z*.09,w,h,r,'#332274');
+        panel(c,-w/2,-h/2+z*.055,w,h,r,'#9a8cce');
+        if(press) c.translate(0,z*.07);
+        panel(c,-w/2,-h/2,w,h,r,press||held?'#ffe292':'#fff6d9');
+        c.strokeStyle='#fffcf0'; c.lineWidth=1.8; c.stroke();
+        say(c,o.v,0,0,z*.77,'ink');
+        c.restore();
+        return;
+      }
       const k = a * (pressed === 'o' + o.i && !held ? .93 : 1) * (o.off ? .9 : 1) * (held ? 1.06 : 1), tell = tells && e.good.includes(o.i) && this.sel!==o.i || this.tip === o.i && Help.h && this.sel < 0; c.save(); c.globalAlpha = o.off ? .5 : 1; if (!o.off) shine(c, X, y, z * (tell ? 1.25 : .95), tell ? .6 + .3 * Math.sin(T * 5) : sel || held ? .8 : .3); face(c, o.v, X, y, z * k, o.tone, sel || held ? 1 : tell ? .5 : 0, w + (held ? clamp(o.dx / 900, -.2, .2) : 0)); if (o.off) { c.globalAlpha = .45; put(c, made(`dim|${Math.round(z)}`, z * 1.14, z * 1.3, g => { g.translate(z * .57, z * .65); g.scale(z / 100, z / 100); lanternPath(g); g.fillStyle = '#3a3178'; g.fill(); }), X, y, k, w); } c.restore();
     };
     for (const o of this.o) if (Math.abs(o.dx) + Math.abs(o.dy) > 2) later.push(o); else one(o); later.forEach(one);
@@ -5236,6 +5439,12 @@ const Play = {
     if(p.panel) return;
     if (p.o) {
       const o = p.o; if (this.phase !== 'ask' || T - this.t0 < .25 || o.off) return; const drop = d && d.o === o && (p.y < L.top - L.z * .95 || this.tk.some(q => q.hole && Math.hypot(p.x - q.x, p.y - L.ty) < L.fs * .95));
+      if (this.own && p.far) {
+        // In landscape the top row of keys is already above L.top.
+        // A sideways swipe must never count as dropping a digit.
+        if (!this.tk.some(q=>q.hole && Math.hypot(p.x-q.x,p.y-L.ty)<L.fs*.95)) return;
+        this.choose(o); return;
+      }
       if (drop || Math.abs(p.x - o.cx) < o.cz * .8 && Math.abs(p.y - o.cy) < o.cz) this.choose(o); return;
     }
     const star = !Help.h && this.st.star;
@@ -5256,7 +5465,7 @@ const Play = {
     }
     const t = this.tea; if (t && t.x && Math.hypot(p.x - t.x, p.y - t.y1) < 60) { if (!t.poured) { t.poured = T; Snd.magic(); found('chainyk'); } return; }
     if (this.phase === 'ask') {
-      const h = this.tk.find(q => q.hole && Math.abs(p.x - q.x) < q.w * .6 && Math.abs(p.y - L.ty) < L.fs * .7); if (h) { if (this.own && this.typed) { this.typed = ''; Snd.tap(); } else if (this.sel >= 0 && h === this.tk.filter(q=>q.hole)[this.pairRight?1:0]) { this.unpick(); Snd.tap(); } else if (!Help.h) this.help(); else { if(Help.board) Help.board.nudge=T; Snd.tap(); } return; }
+      const h = this.tk.find(q => q.hole && Math.abs(p.x - q.x) < q.w * .6 && Math.abs(p.y - L.ty) < L.fs * .7); if (h) { if (this.own && this.typed) { this.typed = this.typed.slice(0,-1); Snd.tap(); } else if (this.sel >= 0 && h === this.tk.filter(q=>q.hole)[this.pairRight?1:0]) { this.unpick(); Snd.tap(); } else if (!Help.h) this.help(); else { if(Help.board) Help.board.nudge=T; Snd.tap(); } return; }
       const g = this.digits.find(d => Math.abs(p.x - d.x) < d.w / 2 + 2 && Math.abs(p.y - L.ty) < L.fs * .6); if (g && PICS['dg_' + g.d]) { if(!Help.h) this.help(); if (this.bigDigit?.d !== g) { this.bigDigit = { d: g, q: g.q, t: T }; Snd.magic(); Fx.burst(g.x, L.ty, 8, { v: .8 }); found('dg_' + g.d); } return; }
       if(Math.abs(p.y-L.ty)<L.fs*.64 && p.x>L.x0-8 && p.x<L.x0+L.w+8) {
         if(!Help.h) this.help();
@@ -5328,10 +5537,14 @@ const Play = {
     if (e.good.includes(o.i)) this.yes([o.i]); else this.no(o);
   },
   yes(a, own) {
-    this.mark(this.miss === 0); this.phase = 'right'; this.fillT = T; this.filled = own ? [own] : a.map(i => this.o[i].v); this.sel = -1; const show = this.miss > 0 && Help.h; if (show) Help.finish(); else Help.close(); Snd.good(this.n); Hero.cheer(); const L = this.L, h0 = this.tk.find(q => q.hole); this.tk.forEach(q => { if (q.hole) Fx.burst(q.x, L.ty, 9, { v: .8 }); });
+    this.mark(this.miss===0);
+    Sums.practice(Store.d.m,this.ex,!!(this.miss || this.aided));
+    Store.save();
+    this.phase = 'right'; this.fillT = T; this.filled = own ? [own] : a.map(i => this.o[i].v); this.sel = -1; const show = this.miss > 0 && Help.h; if (show) Help.finish(); else Help.close(); Snd.good(this.n); Hero.cheer(); const L = this.L, h0 = this.tk.find(q => q.hole); this.tk.forEach(q => { if (q.hole) Fx.burst(q.x, L.ty, 9, { v: .8 }); });
     // Two summands fly to one post. Land their sum with the second lantern.
     const total = a.length===2 ? String(Number(this.filled[0])+Number(this.filled[1])) : null;
     if (own) this.fly.push({ i: this.n, v: own, tone: this.tone % 5, x: h0.x, y: L.ty, z: L.fs * .8, t: T + .35, d: .95 }); else a.forEach((i, k) => { const o = this.o[i]; o.gone = 1; this.fly.push({ i: this.n, v: o.v, tone: o.tone, x: o.cx + o.dx, y: o.cy + o.dy, z: o.cz, t: T + .22 + k * .12, d: .95, total, ghost: k < a.length-1 }); }); this.go = T + (show ? 3 : 1.55);
+    if(this.n<7) this.keep(this.half());
   },
   no(o) { o.off = 1; o.wob = T; this.miss++; this.missT = T; this.mark(false); Snd.bad(); Fx.smoke(o.cx + o.dx, o.cy + o.dy - this.L.z * .5); Help.open(this.aid(), Math.min(2, this.miss)); },
   kettle(c, dt) { const t = this.tea; if (!t || T < t.t) return; const q = (T - t.t) / 15, z = clamp(H * .16, 62, 120); if (q > 1) { this.tea = null; return; } const pour = t.poured && T - t.poured < 2.2, x = t.x = -z + (W + 2 * z) * q, y = t.y1 = t.y + Math.sin(T * 1.6) * 12; put(c, pic('x_tea', z, 'full'), x, y, 1, pour ? .5 : Math.sin(T * 2) * .08); if (pour && Math.random() < 42 * dt) Fx.add({ x: x + z * .42, y: y + z * .12, vx: 40 + Math.random() * 50, vy: 0, g: 260, vr: 4, s: .7, d: 1.6, b: bit(pick(['star', 'heart']), pick(COLS)) }); },

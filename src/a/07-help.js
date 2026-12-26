@@ -293,6 +293,15 @@ const Help = {
     this.replay=null;
     c.globalAlpha = this.a * Math.min(1, i ? ease(q * 3) : 1) * (i < this.list.length - 1 ? 1 - ease((q - f.dur - 1.2) * 3) : 1); this.paint(c, f, q, d, x0, y0, this.t - lim);
     if(this.ready || (early && this.board.order.length)) this.board.draw(c,this.t-lim);
+    // During subtraction the animated finger shows what the demonstration
+    // removes. Once it stops, the counting hand points at what remains.
+    if(this.h && f.crossOut && f.rings && q<f.half && !this.ready) {
+      const next=Object.values(f.rings).find(r=>q>=r.q[0].t-.30 && q<r.q[0].t);
+      if(next) {
+        const beat=clamp((q-next.q[0].t+.30)/.30);
+        Book.finger(c,x0+next.x*d,y0+next.y*d,clamp(d*2.3,76,128),beat);
+      }
+    }
     if (f.share?.length && q > f.half && d < 28 && this.step===2) {
       const count = f.share.length, zoom = ease((q-f.half)*2.3);
       const unit = lerp(d, Math.min(38,(R.w-16)/(count+.9)),zoom);
@@ -375,6 +384,10 @@ const Help = {
         }
         c.restore();
       } else if (e.type === 'r') { const p = rodPic(d, s.k); c.drawImage(p.c, x - p.w / 2, y - .75 * d, p.w, p.h); } else if (e.type === 'n') {
+        // Keep the running row labels out of a child's free count. Restore
+        // them when the whole array has been fitted together in row order.
+        if (this.ready && this.h.t==='mul' && s.k!=='+' && !this.board.grouped &&
+            this.board.order.length && (!this.board.done || this.board.order.some((id,j)=>id!==j))) continue;
         const total=this.ready && this.board.done && s.k==='?';
         say(c,total ? String(this.board.totals[0]) : s.k,x,y,e.px*d,e.gold||total?'gold':'pale',s.z);
       } else if (e.type === 's') { shine(c, x, y, d * 2.2, .5 * s.a); say(c, s.k, x, y, d * 4.6, 'gold', s.z); }
