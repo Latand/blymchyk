@@ -154,4 +154,8 @@
       { d: E(450, -6, 32, 31), f: '#ff8fb4', f2: '#ee5590', w: 10 },
     ], -40, 40, 1.02, -15, 450, 160),
   ], 0, -44, .94, 0, 490, 980), eyes: [...[{ x: 572, y: 290, r: 60, k: 1.16, c: '#d8489a', lash: 1 }].map(e => eye(e, 0, -44, .94, 0, 490, 980))] });
+
+  /* ---------- one family of outlines: coloured, equally dark, neither grey nor black. Parts with their own `ln` keep it ---------- */
+  const ink = f => { const [r, g, b] = rgb(f).map(v => v / 255), a = Math.max(r, g, b), i = Math.min(r, g, b), d = a - i; let h = d < .02 ? 235 : 60 * (a === r ? ((g - b) / d + 6) % 6 : a === g ? (b - r) / d + 2 : (r - g) / d + 4), s = .5, l = .37; if (h >= 285 || h < 28) l = .41; if (a > .9 && d < .36 && h > 170 && h < 300) { h = 232; s = .42; l = .54; } else if (a < .95 && d < .24 && (h >= 285 || h < 28)) { h = 286; s = .3; l = .42; } else if (h >= 28 && h < 75) { h = 18 + (h - 28) * .16; l = .4; } else if (h >= 75 && h < 180) { h = h * .5 + 95; s = .58; l = .29; } else if (h >= 180 && h < 290) { s = .45; l = .42; } const q = n => { const k = (n + h / 30) % 12; return 255 * (l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1))); }; return hex([q(0), q(8), q(4)]); };
+  for (const id of ['f_vosmy', 'f_kraby', 'f_kyt', 'f_konyk']) for (const p of PICS[id].parts) if (p.f && !p.ln && !p.no && !p.solid && p.f[0] === '#' && p.f.length === 7) p.ln = ink(p.f2 || p.f);
 }

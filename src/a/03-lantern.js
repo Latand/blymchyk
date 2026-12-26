@@ -1,11 +1,13 @@
 /* Paper lanterns, their poles, the light they give. All in units of the thing itself, origin given by the caller. */
 const WORLDS = {}, WORLD = o => { WORLDS[o.id] = o; };
 const TAU = Math.PI * 2;
+/* a rounded rectangle added to the path; older Safari has no roundRect */
+const rrect = (c, x, y, w, h, r) => { r = Math.min(r, w / 2, h / 2); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); };
 const seeded = s => () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 /* the paper body: wide shoulders, narrower mouth. Box about 100 wide, 120 high, centre 0,0 */
 function lanternPath(c) { c.beginPath(); c.moveTo(-26, 57); c.bezierCurveTo(-42, 40, -51, 14, -50, -12); c.bezierCurveTo(-49, -42, -30, -58, 0, -58); c.bezierCurveTo(30, -58, 49, -42, 50, -12); c.bezierCurveTo(51, 14, 42, 40, 26, 57); c.closePath(); }
-const PAPER = [['#fff6d8', '#ffd98e', '#ff9d4a'], ['#ffeaf0', '#ffb3c9', '#f56f9c'], ['#e9fff2', '#a4ecc6', '#3fbf95'], ['#e8f4ff', '#a9d6ff', '#5b9cf0'], ['#f3ecff', '#cdb6ff', '#9270ea']];
-/* lit 0..1; tone 0..4 */
+const PAPER = [['#fff6d8', '#ffd98e', '#ff9d4a'], ['#ffeaf0', '#ffb3c9', '#f56f9c'], ['#e9fff2', '#a4ecc6', '#3fbf95'], ['#e8f4ff', '#a9d6ff', '#5b9cf0'], ['#f3ecff', '#cdb6ff', '#9270ea'], ['#fff0e8', '#ffb8a0', '#ee6148']];
+/* lit 0..1; tone 0..5 */
 function lantern(c, tone = 0, lit = 0) {
   const p = PAPER[tone % PAPER.length]; c.save(); c.lineJoin = c.lineCap = 'round';
   const g = c.createLinearGradient(0, -58, 0, 57); g.addColorStop(0, p[1]); g.addColorStop(.45, p[0]); g.addColorStop(1, p[2]); lanternPath(c); c.fillStyle = g; c.fill();
@@ -14,7 +16,7 @@ function lantern(c, tone = 0, lit = 0) {
   c.strokeStyle = p[2]; c.globalAlpha = .3; c.lineWidth = 2.4; for (const k of [-.62, -.2, .2, .62]) { c.beginPath(); c.moveTo(k * 24, -58); c.bezierCurveTo(k * 92, -36, k * 88, 20, k * 46, 58); c.stroke(); }
   c.globalAlpha = .5; c.fillStyle = '#fff'; c.beginPath(); c.ellipse(-29, -27, 8, 17, .5, 0, TAU); c.fill(); c.restore();
   c.strokeStyle = mix(p[2], '#5a1030', .42); c.lineWidth = 4.5; lanternPath(c); c.stroke();
-  c.fillStyle = mix(p[2], '#5a1030', .5); c.beginPath(); c.roundRect ? c.roundRect(-28, 52, 56, 10, 5) : c.rect(-28, 52, 56, 10); c.fill(); c.restore();
+  c.fillStyle = mix(p[2], '#5a1030', .5); c.beginPath(); rrect(c, -28, 52, 56, 10, 5); c.fill(); c.restore();
 }
 /* a shepherd's crook; foot at 0,0, hook at 40,-138 */
 function pole(c) {

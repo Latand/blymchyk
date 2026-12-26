@@ -49,7 +49,7 @@
     c.beginPath(); c.moveTo(-18, -73); c.quadraticCurveTo(8, -68, 33, -72); c.quadraticCurveTo(38, -46, 50, -29); c.quadraticCurveTo(28, -26, 9, -29); c.quadraticCurveTo(0, -56, -18, -73); c.closePath(); fil(c, lin(c, -10, -72, 40, -28, mix(roof, '#ffffff', .22), mix(roof, dk, .35)));
     c.beginPath(); for (let i = 1; i < 4; i++) { const q = i / 4; for (let j = 0; j < 5; j++) { const X = -14 + q * 21 + j * (9.6 + q * .4), Y = -72 + q * 43; c.moveTo(X, Y); c.quadraticCurveTo(X + 4.5, Y + 5, X + 9, Y); } } ink(c, al(dk, .5), 1.6);
     c.beginPath(); c.moveTo(-42, -31); c.quadraticCurveTo(-25, -52, -17, -73); c.quadraticCurveTo(-3, -56, 9, -29); ink(c, dk, 6.5); ink(c, mix(roof, '#ffffff', .3), 3);
-    const win = (X, Y, a, b) => { soft(c, X, Y, a * 3, '#ffcf6a', .5); c.beginPath(); c.roundRect(X - a / 2, Y - b / 2, a, b, a * .3); fil(c, lin(c, 0, Y - b / 2, 0, Y + b / 2, '#fff3b8', '#ffb347')); ink(c, dk, 1.8); c.beginPath(); c.moveTo(X, Y - b / 2); c.lineTo(X, Y + b / 2); c.moveTo(X - a / 2, Y); c.lineTo(X + a / 2, Y); ink(c, dk, 1.1); };
+    const win = (X, Y, a, b) => { soft(c, X, Y, a * 3, '#ffcf6a', .5); c.beginPath(); rrect(c, X - a / 2, Y - b / 2, a, b, a * .3); fil(c, lin(c, 0, Y - b / 2, 0, Y + b / 2, '#fff3b8', '#ffb347')); ink(c, dk, 1.8); c.beginPath(); c.moveTo(X, Y - b / 2); c.lineTo(X, Y + b / 2); c.moveTo(X - a / 2, Y); c.lineTo(X + a / 2, Y); ink(c, dk, 1.1); };
     win(-15.5, -43, 9, 11); win(23, -17, 12, 13); c.beginPath(); c.moveTo(-24, 2); c.lineTo(-24, -17); c.arc(-16, -17, 8, P, 0); c.lineTo(-8, 1); c.closePath(); fil(c, lin(c, -24, 0, -8, 0, '#5fb0a8', '#3a6f96')); ink(c, dk, 1.8); c.beginPath(); c.arc(-11.5, -11, 1.4, 0, TAU); fil(c, '#ffe08a');
     c.restore();
   };
@@ -100,7 +100,7 @@
     const [a, b] = BAL[k % 4], env = () => { c.beginPath(); c.moveTo(-9, 34); c.bezierCurveTo(-18, 18, -38, 4, -38, -18); c.bezierCurveTo(-38, -44, -20, -56, 0, -56); c.bezierCurveTo(20, -56, 38, -44, 38, -18); c.bezierCurveTo(38, 4, 18, 18, 9, 34); c.closePath(); };
     c.save(); c.translate(x, y); c.scale(s, s); c.beginPath(); c.moveTo(-8, 33); c.lineTo(-7, 50); c.moveTo(8, 33); c.lineTo(7, 50); ink(c, '#7a4a78', 1.2); env(); fil(c, a);
     c.beginPath(); c.moveTo(0, -56); c.bezierCurveTo(-34, -52, -30, 6, -5, 34); c.lineTo(-1.5, 34); c.bezierCurveTo(-16, 6, -16, -46, 0, -56); c.bezierCurveTo(16, -46, 16, 6, 1.5, 34); c.lineTo(5, 34); c.bezierCurveTo(30, 6, 34, -52, 0, -56); fil(c, b);
-    env(); fil(c, lin(c, -36, -40, 34, 8, 'rgba(255,255,255,.4)', [.4, 'rgba(255,255,255,0)'], 'rgba(90,30,120,.42)')); c.beginPath(); c.roundRect(-8, 49, 16, 12, 3); fil(c, '#c98a5e'); ink(c, '#7a4a58', 1.6); c.restore();
+    env(); fil(c, lin(c, -36, -40, 34, 8, 'rgba(255,255,255,.4)', [.4, 'rgba(255,255,255,0)'], 'rgba(90,30,120,.42)')); c.beginPath(); rrect(c, -8, 49, 16, 12, 3); fil(c, '#c98a5e'); ink(c, '#7a4a58', 1.6); c.restore();
   };
   /* a small ship that sails the clouds */
   const ship = (c, x, y, s, d, p) => { c.save(); c.translate(x, y); c.scale(s * d, s); c.lineCap = c.lineJoin = 'round'; c.beginPath(); c.moveTo(-3, -8); c.lineTo(-3, -72); c.moveTo(-26, -10); c.lineTo(-24, -44); c.moveTo(24, -12); c.lineTo(48, -24); ink(c, '#8a5470', 2.6);
@@ -114,9 +114,16 @@
   const GRASS = [['#d8ec8a', '#7fc67e', '#2f8a86'], ['#e8e88a', '#9cc66a', '#4a8a78'], ['#b8f0b0', '#5cbf9a', '#2a7a90']];
   const TREES = [{ top: '#ffd0e0', low: '#c86aa8', shade: '#a04a98', lit: '#fff4f0' }, { top: '#a8dc8c', low: '#2f8f8a', shade: '#22707e', lit: '#f0ffb8' }, { top: '#ffd88a', low: '#e07a6a', shade: '#b8507a', lit: '#fff6cc' }, { top: '#8ce0c4', low: '#3a80a8', shade: '#2c6494', lit: '#e8ffe0' }];
   const ROOF = ['#e8706a', '#4f9fb8', '#a878d8', '#f0a04e'], WALL = ['#fff0d8', '#ffdcc8', '#e8f0f0', '#fbe0ee'];
+  /* where a friend may stand: feet at x, y on sound ground, the body clear of lanterns, poles and secrets. o.ok(x, y, s) returns a merit, 0 where there is no ground */
+  const places = (P0, w, sec, o) => {
+    const clear = (x, y, s) => { const l = x - 75 * s, r = x + 75 * s, t = y - 165 * s, out = (X, Y) => Math.hypot(Math.max(l - X, 0, X - r), Math.max(t - Y, 0, Y - y)); return l > 3 && r < w - 3 && P0.every(p => { const k = p[2]; return out(p[0] + 40 * k, p[1] - 95 * k) > 52 * k && !(p[0] + 9 > l && p[0] - 9 < r && p[1] + 3 > t && p[1] - 150 * k < y); }) && sec.every(q => out(q[0], q[1]) > q[2]); }, li = [];
+    for (let s = o.max || 1.1; s > .79; s -= .05) for (let y = o.y0 || 604; y <= (o.y1 || 748); y += 6) for (let x = w * .085; x <= w * .915; x += w < 1000 ? 4 : 9) { if (!clear(x, y, s)) continue; const m = o.ok(x, y, s); if (m > 0) li.push([x, y, +s.toFixed(2), m + s]); }
+    li.sort((a, b) => b[3] - a[3]); const a = li[0]; if (!a) return []; const b = li.filter(q => Math.abs(q[0] - a[0]) > 85 * (a[2] + q[2])).sort((p, q) => q[3] + Math.min(.5, Math.abs(q[0] - a[0]) / w) - p[3] - Math.min(.5, Math.abs(p[0] - a[0]) / w))[0]; return [a, b].filter(Boolean).map(q => q.slice(0, 3));
+  };
   let Z = null;
   WORLD({
     id: 'hmary', name: 'хмари', air: 'stars', night: '#43489a', glow: '#ffd27a',
+    get z() { return Z; }, set z(v) { Z = v; },
     paint(c, w, h, R) {
       c.lineCap = c.lineJoin = 'round'; const pk = a => a[R() * a.length | 0], p = pk(PAL), G1 = pk(GRASS), left = R() < .5, sl = w < 700 ? .8 : 1, z = Z = { mills: [], bal: [], falls: [], tiny: [] };
       p.rock = [['#f0c0a8', '#a8789c', '#5a4a92'], ['#e8c8b0', '#94809c', '#4a5a94'], ['#ffc0a0', '#b0708c', '#64408a']][R() * 3 | 0]; p.grass = G1; const br = ['#f0c08c', '#7a4a70'];
@@ -141,7 +148,8 @@
   const finish = (c, w, h, R, p, z, o) => {
     const { pk, left, sl, br } = o, wide = w > 1000, thin = w < 700, rr = (a, b) => a + R() * (b - a);
     /* the path of the lanterns: a long slow wave, up on the meadows, down on the clouds */
-    const ph = R() < .5 ? 0 : 2, dir = R() < .5 ? 1 : -1, posts = []; for (let i = 0; i < 8; i++) { const a = (i * dir + ph) * P / 2 + .35, y = 655 + 62 * Math.cos(a) + rr(-6, 6); posts.push([w * (.085 + .80 * i / 7) + (wide ? rr(-22, 22) : rr(-3, 3)), y, (.8 + (y - 590) / 150 * .3) * (w < 700 ? .9 : 1)]); }
+    let posts, turf; const room = (x, y, s) => posts.every(q => Math.abs(q[0] - x) > 104 * s + 12 || q[1] < y - 40) ? 1 + (y - 734) / 60 + (wide ? .4 * Math.min(1, Math.abs(x / w - .5) / .3) : 0) : 0;
+    for (let k = 0; k < 16; k++) { posts = []; const ph = w < 1000 ? R() * TAU : (R() * 4 | 0) * P / 2 + .35, st = w < 1000 ? (thin ? rr(.8, .92) : rr(.95, 1.1)) : (R() < .5 ? 1 : -1) * P / 2 * rr(.9, 1); for (let i = 0; i < 8; i++) { const y = 652 + 59 * Math.cos(ph + i * st) + rr(-6, 6); posts.push([w * (.085 + .80 * i / 7) + (wide ? rr(-22, 22) : rr(-3, 3)), y, (.8 + (y - 590) / 150 * .3) * (thin ? .9 : 1)]); } turf = places(posts, w, [], { y0: 734, y1: 746, max: thin ? .95 : 1.05, ok: room }); if (turf.length > (thin ? 0 : 1)) break; }
     /* islands of the middle distance */
     const n = w < 700 ? 2 : w < 1000 ? 3 : w < 1800 ? 4 : 6, mids = [], job = ['mill', 'house', 'grove', 'house', 'mill', 'grove'], big = left ? 0 : 1, sw = R() < .5 ? 1 : 0;
     for (let i = 0; i < n; i++) { const B = i % 2 === big, W = (B ? rr(104, 122) : rr(62, 76)) * (wide ? 1.18 : w < 700 ? .84 : .96), x = w * (i + .5) / n + rr(-.1, .1) * w / n; mids.push({ x: Math.max(W + 14, Math.min(w - W - 14, x)), y: B ? rr(426, 442) : rr(446, 492), W, D: W * .13, H: W * rr(.85, 1.1), B, j: B ? job[(i % 4 < 2 ? 0 : 1) ^ sw] : job[i % 4 < 2 ? 1 : 2] }); }
@@ -187,12 +195,14 @@
     for (let X = -20; X < w + 20; X += 26) { const s = 1 - isl(X); if (s > .15) soft(c, X, road(X) + 6, 46, mix('#ffffff', p.sun, .25), .5 * s, .34); }
     c.beginPath(); for (let X = 10; X < w; X += 34) if (isl(X) < .1) { const Y = road(X) + (X / 34 % 2 | 0 ? 3 : 8); c.moveTo(X + 8, Y); c.ellipse(X, Y, 7, 2.6, .1, 0, TAU); } fil(c, al(p.near.shade, .34));
     for (const q of posts) { const li = [], s = q[2]; for (let i = 0; i < 6; i++) li.push([q[0] - 30 * s + i * 12 * s + rr(-3, 3), q[1] + 13 * s + rr(-2, 3), rr(6, 12) * s, .9]); if (isl(q[0]) < .5) puffs(c, li, p.near, .6); else { tufts(c, li.map(e => [e[0], e[1] + 1]), 9, p.grass[2]); flowers(c, R, li.map(e => [e[0] + 3, e[1] - 5]), 2.6); } }
+    /* a small island or two of turf float in front of the road: room for one to stand */
+    for (const [X, Y, s] of turf) { const W = 104 * s, D = 21 * s, y = Y - 4; soft(c, X, Y + 46, W * 1.3, p.near.shade, .6, .4); island(c, R, X, y, W, D, 78 * s, p); tufts(c, onTop(R, X, y, W, D, 16), 9, al(p.grass[2], .6)); const e = Array.from({ length: 22 }, (_, i) => { const u = (i % 2 ? 1 : -1) * rr(.7, .93); return [X + u * W, y + D * rr(-.3, .3)]; }); tufts(c, e, 12, p.grass[2]); flowers(c, R, e.map(q => [q[0] + rr(-4, 4), q[1] - rr(2, 9)]), 2.9); puffs(c, [[-.62, 30, 26], [.55, 34, 30], [-.1, 46, 32], [.9, 30, 18], [-.98, 32, 17]].map(([u, v, r]) => [X + u * W, y + D + v * s, r * s, .8]).sort((a, b) => a[1] - b[1]), p.near, .6); }
     sea(c, R, w, 805, 100, { top: mix(p.near.top, p.near.shade, .28), low: mix(p.near.low, p.deep, .3), shade: mix(p.near.shade, p.deep, .4), lit: mix(p.near.lit, p.near.low, .12), fog: mix(p.near.low, p.deep, .45) }, { ky: .55, k: .85 });
     sea(c, R, w, 905, 130, { top: mix(p.near.low, p.deep, .25), low: mix(p.near.low, p.deep, .72), shade: p.deep, lit: mix(p.near.low, p.near.top, .3), fog: mix(p.near.low, p.deep, .8) }, { ky: .5, k: .6, fill: p.deep });
     /* a corner of our own meadow, close to the eye */
     for (const s of w > 1000 ? [-1, 1] : [left ? 1 : -1]) { const X = s < 0 ? -10 : w + 10, W = (w < 700 ? 200 : 300) * rr(.9, 1.15), d = -s, g = q => mix(p.grass[q], p.deep, .38); soft(c, X, 940, W * .9, p.deep, .5, .35); flow(c, [[X - d * 60, 900], [X + d * W * .2, 915], [X + d * W * .55, 948], [X + d * W * .85, 985], [X + d * W, 1040], [X - d * 60, 1060]]); fil(c, lin(c, 0, 900, 0, 1000, g(1), g(2))); c.save(); c.clip(); soft(c, X + d * W * .2, 915, W * .5, g(0), .5, .3); c.restore(); const top = Array.from({ length: 26 }, () => { const u = Math.pow(R(), 1.3); return [X + d * u * W * .82, 912 + u * u * 80 + rr(0, 26), rr(.7, 1.5)]; }); tufts(c, top, 26, g(2)); tufts(c, top.slice(0, 12).map(q => [q[0] + 7, q[1] + 3, q[2] * .8]), 24, mix(p.grass[0], p.deep, .2)); flowers(c, R, top.map(q => [q[0] + rr(-8, 8), q[1] - rr(6, 24)]), 4.6); }
     const st = hs, nap = R() < .5 ? ['#c9b8f2', '#8f7fd8'] : ['#b8d0f6', '#7a94dc'];
-    return { posts, moon: [w * (left ? rr(.1, .16) : rr(.84, .9)), rr(120, 160), w < 700 ? 50 : 62], secrets: [
+    return { posts, pals: turf, moon: [w * (left ? rr(.1, .16) : rr(.84, .9)), rr(120, 160), w < 700 ? 50 : 62], secrets: [
       { id: 'hmary1', x: sc[1], y: sc[2], k: w < 700 ? .5 : .62, ms: 3000, idle: (g, t) => napper(g, nap, 0, t), act: (g, q) => napper(g, nap, q, 1.2) },
       { id: 'hmary2', x: hx, y: hy, k: w < 700 ? .5 : .58, ms: 2800, idle: (g, t) => bucket(g, 0, t, st), act: (g, q) => bucket(g, q, 1.2, st) } ] };
   };

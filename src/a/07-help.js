@@ -1,69 +1,170 @@
-/* The example shown with little lights: frames of ten, garlands of ten, rows. h = {t, a, b, ...} from the example, step 1 shows, step 2 counts. */
+/* The example shown with little lights, as a short calm film: one action, a pause, a partial result.
+   h = {t, a, b, ...} comes from the example. Step 1 plays the film up to `half` and leaves the last thought to the child, step 2 plays it to the end. */
 const bead = (d, kind) => made(`bead|${Math.round(d * 2)}|${kind}`, d * 1.3, d * 1.3, c => {
-  c.translate(d * .65, d * .65); const r = d * .43; if (kind === 'no') { c.fillStyle = 'rgba(255,255,255,.07)'; c.strokeStyle = 'rgba(225,215,255,.55)'; c.lineWidth = Math.max(1.2, d * .06); c.setLineDash && c.setLineDash([d * .15, d * .12]); c.beginPath(); c.arc(0, 0, r * .9, 0, TAU); c.fill(); c.stroke(); return; }
-  const [a, b, e] = { y: ['#fff8d2', '#ffc93f', '#b3691b'], p: ['#ffe6f1', '#ff7fb2', '#a52c6c'] }[kind], g = c.createRadialGradient(-r * .3, -r * .35, r * .1, 0, 0, r); g.addColorStop(0, a); g.addColorStop(1, b); c.fillStyle = g; c.strokeStyle = e; c.lineWidth = Math.max(1, d * .05); c.beginPath(); c.arc(0, 0, r, 0, TAU); c.fill(); c.stroke();
+  c.translate(d * .65, d * .65); const r = d * .43; if (kind === 'no') { c.fillStyle = 'rgba(255,255,255,.1)'; c.strokeStyle = 'rgba(255,233,168,.92)'; c.lineWidth = Math.max(1.4, d * .085); c.beginPath(); c.arc(0, 0, r * .86, 0, TAU); c.fill(); c.stroke(); return; }
+  const [a, b, e] = { y: ['#fff8d2', '#ffc93f', '#b3691b'], p: ['#ffe6f1', '#ff7fb2', '#a52c6c'], g: ['#e8fff5', '#62dcb4', '#1b7a64'] }[kind], g = c.createRadialGradient(-r * .3, -r * .35, r * .1, 0, 0, r); g.addColorStop(0, a); g.addColorStop(1, b); c.fillStyle = g; c.strokeStyle = e; c.lineWidth = Math.max(1, d * .05); c.beginPath(); c.arc(0, 0, r, 0, TAU); c.fill(); c.stroke();
 });
+/* bead j (0 at the bottom) of a garland of ten: a wider gap in the middle shows five and five */
+const rodY = j => 10.35 - .5 - j - (j > 4 ? .35 : 0);
+/* a garland of ten: a cord, a cap, ten beads; x, y = middle of its top */
+const rodPic = (d, kind) => made(`rod|${Math.round(d * 4)}|${kind}`, d * 1.3, d * 11.3, c => {
+  c.translate(d * .65, d * .75); c.strokeStyle = kind === 'no' ? 'rgba(255,233,168,.5)' : '#8d6bd6'; c.lineWidth = Math.max(1.2, d * .11); c.lineCap = 'round'; c.beginPath(); c.moveTo(0, -.2 * d); c.lineTo(0, 10.1 * d); c.stroke();
+  if (kind !== 'no') { c.fillStyle = '#e9d7ff'; c.beginPath(); c.moveTo(-.2 * d, .02 * d); c.lineTo(-.13 * d, -.3 * d); c.lineTo(.13 * d, -.3 * d); c.lineTo(.2 * d, .02 * d); c.closePath(); c.fill(); }
+  if (kind !== 'cord') for (let j = 0; j < 10; j++) { const s = bead(d, kind); c.drawImage(s.c, -s.w / 2, rodY(j) * d - s.h / 2, s.w, s.h); }
+});
+/* the script of one film, in units of one bead */
+class Film {
+  constructor(max = 30) { this.max = max; this.w = this.h = 0; this.els = []; this.trays = []; this.caps = []; this.marks = []; this.ticks = []; this.now = 0; this.half = 0; }
+  el(type, x, y, k, a = 1, o = {}) { const e = { type, x, y, k, a, q: [], ...o }; this.els.push(e); return e; }
+  bead(x, y, k, a) { return this.el('b', x, y, k, a); } rod(x, y, k, a) { return this.el('r', x, y, k, a); }
+  to(e, o, d = .55, at = this.now) { e.q.push({ t: at, d, ...o }); return this; }
+  text(e, s, at = this.now) { (e.nums = e.nums || []).push({ t: at, s: String(s) }); }
+  /* a line of words in its own place; a new line in the same place takes over */
+  cap(slot, s, gold = 0, at = this.now) { this.caps.push({ ...slot, s: String(s), gold, t: at }); return this; }
+  tray(x, y, w, h) { const e = { x, y, w, h, a: 1, q: [] }; this.trays.push(e); return e; }
+  mark(x, y, w, h, d = 9e9, at = this.now) { this.marks.push({ x, y, w, h, t: at, e: at + d }); }
+  tick(at = this.now) { this.ticks.push(at); } wait(s) { this.now += s; return this; }
+  stop() { this.half = this.now; return this; } end() { this.dur = this.now; if (!this.half) this.half = this.now; this.ticks.sort((a, b) => a - b); return this; }
+}
+const now1 = (e, t) => { let { x, y, a, k } = e, z = 1, Z = e.z || 1; for (const q of e.q) { if (t <= q.t) continue; const s = ease((t - q.t) / q.d); if (q.x !== undefined) x = lerp(x, q.x, s); if (q.y !== undefined) y = lerp(y, q.y, s) - (q.arc || 0) * Math.sin(s * Math.PI); if (q.a !== undefined) a = lerp(a, q.a, s); if (q.k && s >= .5) k = q.k; if (q.z) Z = lerp(Z, q.z, s); if (q.pop) z = 1 + .3 * Math.sin(s * Math.PI); } return { x, y, a, k, z: z * Z }; };
+const ten = v => Math.floor(v / 10) * 10, eq = (...a) => a.join(' ');
+
+/* --- small numbers: one or two frames of ten --- */
+function frames(f, n, asp, cap = 1) {
+  const two = n > 10, side = two && Math.min(asp / 11.5, 1 / 4.5) > Math.min(asp / 5.6, 1 / 7), gx = side ? 5.7 : 0, gy = two && !side ? 2.55 : 0; f.max = 62; f.w = side ? 10.9 : 5.2; f.h = 2.2 + gy + (cap ? 1.55 : 0); f.trays2 = [];
+  for (let k = 0; k < (two ? 2 : 1); k++) f.trays2.push(f.tray(k * gx, k * gy, 5.2, 2.2)); f.at = i => { const k = Math.floor(i / 10), j = i % 10; return [.6 + j % 5 + k * gx, .6 + Math.floor(j / 5) + k * gy]; }; f.slot = { id: 'c', x: f.w / 2, y: f.h - .55, px: 1.02, w: f.w + 1.2 };
+  f.gold = (k, d) => f.mark(k * gx, k * gy, 5.2, 2.2, d); return f;
+}
+function addSmall(a, b, asp, keep) {
+  if (b > a && !keep) { const f = addSmall(b, a, asp); for (const e of f.els) { const sw = k => (k === 'y' ? 'p' : k === 'p' ? 'y' : k); e.k = sw(e.k); e.q.forEach(q => { if (q.k) q.k = sw(q.k); }); } return f; }                // start from the larger one
+  const s = a + b, f = frames(new Film(), s, asp), A = [], B = []; for (let i = 0; i < a; i++) A.push(f.bead(...f.at(i), 'y'));
+  const cross = a < 10 && s > 10, off = cross ? 10 : a; for (let i = 0; i < b; i++) { const [x, y] = f.at(off + i); B.push(f.bead(x, y + 1.1, 'p', 0)); }
+  f.cap(f.slot, a).wait(.7); f.cap(f.slot, eq(a, '+', b)); B.forEach((e, i) => { const [x, y] = f.at(off + i); f.to(e, { x, y, a: 1 }, .4, f.now + i * (s <= 10 ? .32 : .1)); f.tick(f.now + i * .32); }); f.wait(b * (s <= 10 ? .32 : .1) + 1);
+  if (s <= 10) { f.stop(); if (a) f.text(A[a - 1], a); f.wait(.6); B.forEach((e, i) => { f.text(e, a + i + 1); f.to(e, { pop: 1 }, .4); f.tick(); f.wait(.55); }); return f.cap(f.slot, eq(a, '+', b, '=', s), 1).wait(.5).end(); }
+  if (cross) {
+    const m = 10 - a; f.wait(.2); for (let i = 0; i < m; i++) { const [x, y] = f.at(a + i); f.to(B[b - m + i], { x, y, arc: .8 }, .8, f.now + i * .16); f.tick(f.now + i * .16 + .5); } f.wait(m * .16 + .8); f.cap(f.slot, eq(a, '+', m, '= 10'), 1); f.gold(0); f.wait(1.5); f.cap(f.slot, eq(10, '+', b - m)).wait(1).stop(); f.wait(.3); return f.cap(f.slot, eq(10, '+', b - m, '=', s), 1).wait(.6).end();
+  }
+  if (a > 10) { const o = a - 10; f.cap(f.slot, eq(o, '+', b)).wait(1.1); f.gold(1, 1.4); f.cap(f.slot, eq(o, '+', b, '=', o + b), 1).wait(1.4); f.cap(f.slot, eq(10, '+', o + b)).wait(.9).stop(); f.wait(.3); return f.cap(f.slot, eq(10, '+', o + b, '=', s), 1).wait(.6).end(); }
+  f.wait(.4).stop(); f.wait(.4); return f.cap(f.slot, eq(a, '+', b, '=', s), 1).wait(.6).end();
+}
+/* lights i from..to go away, the last one first; a clear empty ring stays */
+function leave(f, E, from, to, gap = .22) { for (let i = to - 1, n = 0; i >= from; i--, n++) { const e = E[i], at = f.now + n * gap; const r = f.bead(e.x, e.y, 'no', 0); f.to(r, { a: 1 }, .3, at + .1); f.to(e, { y: e.y - 1.3, a: 0 }, .55, at); f.tick(at); r.i = i; (f.rings = f.rings || {})[i] = r; } f.wait((to - from) * gap + .5); }
+function subSmall(a, b, asp, hide) {                                                                  // hide: the text with "?" while the child must find b
+  const l = a - b, f = frames(new Film(), a, asp), E = []; for (let i = 0; i < a; i++) E.push(f.bead(...f.at(i), 'y')); const q = hide || eq(a, '−', b); f.cap(f.slot, q).wait(1.1);
+  if (a <= 10) { leave(f, E, l, a, .3); f.wait(.6).stop(); f.wait(.5); if (hide) for (let i = l; i < a; i++) { f.text(f.rings[i], i - l + 1); f.tick(); f.wait(.5); } else for (let i = 0; i < l; i++) { f.text(E[i], i + 1); f.to(E[i], { pop: 1 }, .35); f.tick(); f.wait(.4); } return f.cap(f.slot, eq(a, '−', b, '=', l), 1).wait(.6).end(); }
+  const o = a - 10;
+  if (b >= 10 && l < 10 && b > o && !hide) { leave(f, E, 0, 10, .07); f.wait(.3); f.cap(f.slot, eq(a, '− 10 =', o), 1).wait(1.4); const m = b - 10; if (m) { f.cap(f.slot, eq(o, '−', m)); leave(f, E, 10 + o - m, 10 + o); f.wait(.7); } f.stop(); f.wait(.3); return f.cap(f.slot, m ? eq(o, '−', m, '=', l) : eq(a, '−', b, '=', l), 1).wait(.6).end(); }
+  if (b > o) { leave(f, E, 10, a); f.cap(f.slot, eq(a, '−', o, '= 10'), 1); f.gold(0, 1.5); f.wait(1.5); if (!hide) f.cap(f.slot, eq(10, '−', b - o)); leave(f, E, l, 10); if (hide) f.cap(f.slot, eq(10, '−', b - o, '=', l), 1); f.wait(1.2).stop(); f.wait(.3); return f.cap(f.slot, hide ? eq(o, '+', b - o, '=', b) : eq(10, '−', b - o, '=', l), 1).wait(.6).end(); }
+  leave(f, E, l, a); f.wait(.5); if (hide) { f.stop(); f.wait(.4); for (let i = l; i < a; i++) { f.text(f.rings[i], i - l + 1); f.tick(); f.wait(.45); } return f.cap(f.slot, eq(a, '−', b, '=', l), 1).wait(.6).end(); }
+  f.cap(f.slot, eq(o, '−', b)).wait(1.2); f.cap(f.slot, eq(10, '+', o - b)).wait(.4).stop(); f.wait(.4); return f.cap(f.slot, eq(a, '−', b, '=', l), 1).wait(.6).end();
+}
+function gapSmall(a, s, asp) {
+  const b = s - a, f = frames(new Film(), s, asp), R = []; for (let i = 0; i < a; i++) f.bead(...f.at(i), 'y'); for (let i = a; i < s; i++) R.push(f.bead(...f.at(i), 'no')); f.cap(f.slot, eq(a, '+ ? =', s)).wait(1.6); const fill = (n0, n1, num) => { for (let i = n0; i < n1; i++) { f.to(R[i], { k: 'p', pop: 1 }, .4); if (num) f.text(R[i], i + 1); f.tick(); f.wait(num ? .5 : .28); } };
+  if (a < 10 && s > 10) { const m = 10 - a; fill(0, m); f.cap(f.slot, eq(a, '+', m, '= 10'), 1); f.gold(0, 1.5); f.wait(1.5); fill(m, b); f.cap(f.slot, eq(10, '+', b - m, '=', s), 1); f.wait(1.3).stop(); f.wait(.3); return f.cap(f.slot, eq(m, '+', b - m, '=', b), 1).wait(.6).end(); }
+  f.stop(); f.wait(.3); fill(0, b, b <= 10); return f.cap(f.slot, eq(a, '+', b, '=', s), 1).wait(.6).end();
+}
+
+/* --- to a hundred: garlands of ten on the left, single lights on the right --- */
+const PITCH = 1.24, ONE = 1.46, BIG = 1.27;                                                       // single lights are larger: the thinking happens there
+function tensStage(f, rods, ones, capL, capR) {
+  f.max = 34; const lw = Math.max(rods * PITCH, capL), rw = ones ? Math.max(5 * ONE + .3, capR) : 0, tr = ones > 10 ? 2 : 1, th = 2 * ONE + .3, top = .95; f.w = lw + (ones ? 1.3 + rw : 0); f.h = top + 10.35 + 2.1; const x0 = (lw - rods * PITCH) / 2 + PITCH / 2, ox = lw + 1.3 + (rw - 5 * ONE - .3) / 2, oy = k => top + 10.35 - th - (tr - 1 - k) * (th + .5);
+  f.rodAt = r => [x0 + r * PITCH, top]; f.one = i => [ox + .15 + ONE * (i % 5 + .5), oy(Math.floor(i / 10)) + .15 + ONE * (Math.floor(i % 10 / 5) + .5)]; f.solo = (i, k, a = 1) => f.el('b', ...f.one(i), k, a, { z: BIG }); f.tr = []; if (ones) for (let k = 0; k < tr; k++) f.tr.push(f.tray(ox, oy(k), 5 * ONE + .3, th)); f.goldTray = (k, d) => f.mark(ox, oy(k), 5 * ONE + .3, th, d); f.L = { id: 'l', x: lw / 2, y: f.h - .75, px: 1.55, w: lw + .6 }; f.R = { id: 'r', x: lw + 1.3 + rw / 2, y: f.h - .75, px: 1.55, w: rw + .8 }; f.M = { id: 'm', x: f.w / 2, y: f.h - .75, px: 1.75, w: f.w };
+  f.lab = (r, at = f.now, a = 1) => { const e = f.el('n', x0 + r * PITCH, .3, (r + 1) * 10 + '', 0, { px: .7 }); f.to(e, { a }, .3, at); return e; }; f.join = s => { f.cap(f.L, ''); f.cap(f.R, ''); f.cap(f.M, s, 1); }; return f;
+}
+/* garland n turns into ten single lights, in the same places */
+const rodBeads = (f, r, k, a = 0) => Array.from({ length: 10 }, (_, j) => f.bead(f.rodAt(r)[0], f.rodAt(r)[1] + rodY(j), k, a));
+function addTens(a, b) {
+  const sw = a < 10 && b > a; if (sw) [a, b] = [b, a]; const Y = sw ? 'p' : 'y', P = sw ? 'y' : 'p', ta = a / 10 | 0, tb = b / 10 | 0, oa = a % 10, ob = b % 10, os = oa + ob, up = os >= 10 ? 1 : 0, T1 = (ta + tb) * 10, f = tensStage(new Film(), ta + tb + up, os, tb ? 5.2 : 3, oa && ob ? 7 : 3), B = [], O = [];
+  for (let r = 0; r < ta; r++) { f.rod(...f.rodAt(r), Y); f.lab(r, 0); } for (let r = ta; r < ta + tb; r++) { const [x, y] = f.rodAt(r); B.push(f.rod(x + 1.1, y, P, 0)); } for (let i = 0; i < oa; i++) O.push(f.solo(i, Y)); const st = up && os > 10 ? 10 : oa; for (let i = 0; i < ob; i++) { const e = f.solo(st + i, P, 0); e.y += .9; O.push(e); }
+  f.cap(f.L, ta * 10); if (oa) f.cap(f.R, oa); f.wait(1);
+  if (tb) { B.forEach((e, i) => { f.to(e, { x: f.rodAt(ta + i)[0], a: 1 }, .6, f.now + i * .15); f.tick(f.now + i * .15); f.lab(ta + i, f.now + .5 + i * .15); }); f.cap(f.L, eq(ta * 10, '+', tb * 10)).wait(1.6 + tb * .15); if (os) f.cap(f.L, T1, 1).wait(1.1); }
+  if (ob) {
+    for (let i = 0; i < ob; i++) { const [x, y] = f.one(st + i); f.to(O[oa + i], { x, y, a: 1 }, .45, f.now + i * .07); } f.tick(); if (oa) f.cap(f.R, eq(oa, '+', ob)); else f.cap(f.R, ob); f.wait(1.5);
+    if (up) {
+      const m = 10 - oa; if (os > 10) { for (let i = 0; i < m; i++) { const [x, y] = f.one(oa + i); f.to(O[os - m + i], { x, y, arc: .8 }, .8, f.now + i * .12); f.tick(f.now + i * .12 + .4); } f.wait(.8 + m * .12); } f.cap(f.R, eq(oa, '+', m, '= 10'), 1); f.goldTray(0, 1.6); f.wait(1.6); if (os > 10) f.cap(f.R, eq(10, '+', os - 10)); f.wait(.8).stop(); f.wait(.5);
+      const [x, y] = f.rodAt(ta + tb), ten1 = O.slice(0, oa).concat(O.slice(os > 10 ? os - m : oa, os)); ten1.forEach((e, j) => { f.to(e, { x, y: y + rodY(j), arc: 1, z: 1 }, 1, f.now + j * .05); }); f.to(f.tr[0], { a: 0 }, .5, f.now + .8); f.tick(f.now + 1); f.cap(f.R, os > 10 ? os - 10 : ''); f.wait(1.5); const cord = f.rod(x, y, 'cord', 0); f.els.unshift(f.els.pop()); f.to(cord, { a: 1 }, .3); f.lab(ta + tb); f.cap(f.L, eq(T1, '+ 10')).wait(1.3); f.cap(f.L, T1 + 10, 1).wait(1); f.join(os > 10 ? eq(T1 + 10, '+', os - 10, '=', a + b) : eq(T1, '+ 10 =', a + b)); return f.wait(.6).end();
+    }
+  }
+  f.stop(); if (oa && ob) { f.wait(.4); f.cap(f.R, os, 1).wait(1.1); } else f.wait(.6); f.join(os ? eq(T1, '+', os, '=', a + b) : eq(ta * 10, '+', tb * 10, '=', a + b)); return f.wait(.6).end();
+}
+function subTens(a, b) {
+  const ta = a / 10 | 0, oa = a % 10, tb = b / 10 | 0, ob = b % 10, br = oa < ob ? 1 : 0, ones = oa + br * 10, f = tensStage(new Film(), ta, ones, tb ? 5.2 : 3, ob ? 5.4 : 3), lt = ta - br - tb, lo = ones - ob, RODS = [], LAB = [];
+  for (let r = 0; r < ta; r++) { RODS.push(f.rod(...f.rodAt(r), 'y')); LAB.push(f.lab(r, 0)); } const O = []; const base = br && oa ? 10 : 0; for (let i = 0; i < oa; i++) O.push(f.solo(base + i, 'y')); f.cap(f.L, ta * 10); if (oa) f.cap(f.R, oa); f.wait(1.2); if (br && oa) { f.cap(f.R, eq(oa, '−', ob, '?')); f.wait(1.5); }
+  if (br) { const r = ta - 1, B = rodBeads(f, r, 'y'); f.to(RODS[r], { a: 0 }, .15, f.now + .1); f.to(LAB[r], { a: 0 }, .2); f.mark(f.rodAt(r)[0] - .6, .85, 1.2, 10.5, .7); f.wait(.6); B.forEach((e, j) => { const [x, y] = f.one(j); e.q.unshift({ t: f.now - .55, d: .1, a: 1 }); f.to(e, { x, y, arc: .8, z: BIG }, .9, f.now + j * .05); }); f.tick(); f.wait(1.5); f.cap(f.L, (ta - 1) * 10 || ''); f.cap(f.R, oa ? eq(10, '+', oa) : 10); f.wait(1.3); if (oa) f.cap(f.R, ones, 1).wait(.9); O.push(...B); }
+  if (tb) { f.cap(f.L, eq((ta - br) * 10, '−', tb * 10)).wait(.6); for (let r = ta - br - 1, n = 0; r >= lt; r--, n++) { const at = f.now + n * .3, [x, y] = f.rodAt(r); f.to(f.rod(x, y, 'no', 0), { a: 1 }, .3, at + .2); f.to(RODS[r], { y: y - 1.6, a: 0 }, .6, at); f.to(LAB[r], { a: 0 }, .3, at); f.tick(at); } f.wait(tb * .3 + 1.1); if (ones) f.cap(f.L, lt * 10 || '', 1).wait(1); }
+  if (ob) { f.cap(f.R, eq(ones, '−', ob)).wait(.8); const all = O.map(e => { const l = e.q[e.q.length - 1]; return { e, x: l ? l.x : e.x, y: l ? l.y : e.y }; }).sort((p, q) => (Math.abs(q.y - p.y) > .1 ? q.y - p.y : q.x - p.x)); for (let i = 0; i < ob; i++) { const o = all[i], at = f.now + i * .2; f.to(f.el('b', o.x, o.y, 'no', 0, { z: BIG }), { a: 1 }, .3, at + .1); f.to(o.e, { y: o.y - 1.3, a: 0 }, .5, at); f.tick(at); } f.wait(ob * .2 + .9); }
+  f.stop(); f.wait(.4); if (ob && lo) f.cap(f.R, lo, 1); f.wait(1.1); const l = a - b; f.join(lo && lt ? eq(lt * 10, '+', lo, '=', l) : tb && !ob ? eq(a, '−', b, '=', l) : ob ? eq(a, '−', b, '=', l) : l); return f.wait(.6).end();
+}
+/* a + ? = s, s over twenty: whole tens as garlands, otherwise jumps over round numbers */
+function gapBig(a, s, first) {
+  const b = s - a;
+  if (b % 10 === 0) { const ta = a / 10 | 0, tb = b / 10, o = a % 10, f = tensStage(new Film(), ta + tb, o, 5.4, 3), M = []; for (let r = 0; r < ta; r++) { f.rod(...f.rodAt(r), 'y'); f.lab(r, 0); } for (let r = ta; r < ta + tb; r++) M.push(f.rod(...f.rodAt(r), 'no')); for (let i = 0; i < o; i++) f.solo(i, 'y'); f.cap(f.M, first); f.wait(2).stop(); M.forEach((e, i) => { f.to(e, { k: 'p', pop: 1 }, .5); f.lab(ta + i); f.tick(); f.cap(f.M, eq('+', (i + 1) * 10), 1); f.wait(1); }); f.cap(f.M, eq(a, '+', b, '=', s), 1); return f.wait(.6).end(); }
+  const n = Math.ceil(s / 10), f = new Film(34), top = .95; f.w = Math.max(n * PITCH, 9.4); f.h = top + 10.35 + 2.1; const x0 = (f.w - n * PITCH) / 2 + PITCH / 2, at = i => [x0 + (i / 10 | 0) * PITCH, top + rodY(i % 10)], slot = { id: 'm', x: f.w / 2, y: f.h - .75, px: 1.6, w: f.w }, E = [], lab = (r, t) => f.to(f.el('n', x0 + r * PITCH, .3, (r + 1) * 10 + '', 0, { px: .7 }), { a: 1 }, .3, t); for (let i = 0; i < s; i++) E.push(f.bead(...at(i), i < a ? 'y' : 'no')); for (let r = 0; r < (a / 10 | 0); r++) lab(r, 0);
+  const J = []; let p = a; if (p % 10 && ten(p) + 10 <= s) { J.push([p, ten(p) + 10]); p = ten(p) + 10; } if (ten(s) > p) { J.push([p, ten(s)]); p = ten(s); } if (s > p) J.push([p, s]);
+  f.cap(slot, first).wait(1.8); if (J.length < 2) f.stop();
+  J.forEach(([u, v], j) => { const g = v - u >= 10; for (let i = u; i < v; i++) { const t = f.now + (g ? Math.floor((i - u) / 10) * .55 + (i - u) % 10 * .02 : (i - u) * .16); f.to(E[i], { k: j % 2 ? 'g' : 'p', pop: 1 }, .35, t); if (!g || (i - u) % 10 === 0) f.tick(t); if (i % 10 === 9) lab(i / 10 | 0, t + .2); } f.wait((g ? (v - u) / 10 * .55 : (v - u) * .16) + .3); f.cap(slot, eq(u, '+', v - u, '=', v), 1).wait(1.6); });
+  if (J.length > 1) { f.stop(); f.wait(.4); f.cap(slot, eq(J.map(([u, v]) => v - u).join(' + '), '=', b), 1); } return f.wait(.6).end();
+}
+/* rows taken as many times: running totals beside them */
+function mulFilm(rows, cols) {
+  const f = new Film(44), g = c => (cols > 5 && c > 4 ? .35 : 0), rw = cols + g(9) + .5; f.w = rw + 2.1; f.h = rows * 1.14 + 1.75; const slot = { id: 'm', x: rw / 2, y: f.h - .65, px: 1.3, w: f.w };
+  f.cap(slot, eq(cols, '·', rows)); for (let r = 0; r < rows; r++) { const y = r * 1.14 + .55, tr = f.tray(0, y - .53, rw, 1.06); tr.a = 0; const at = f.now + .2 + r * .6; f.to(tr, { a: 1 }, .3, at); for (let j = 0; j < cols; j++) f.to(f.bead(.75 + j + g(j), y - .7, r % 2 ? 'p' : 'y', 0), { y, a: 1 }, .35, at); f.tick(at); const last = r === rows - 1; const n = f.el('n', rw + 1.1, y, last ? '?' : (r + 1) * cols + '', 0, { px: .92, gold: 0 }); f.to(n, { a: 1 }, .25, at + .25); if (last) { f.wait(rows * .6 + .9).stop(); f.wait(.4); f.to(n, { a: 0 }, .15); const m = f.el('n', rw + 1.1, y, rows * cols + '', 0, { px: .98, gold: 1 }); f.to(m, { a: 1, pop: 1 }, .4, f.now + .1); f.cap(slot, eq(cols, '·', rows, '=', rows * cols), 1); } } return f.wait(.7).end();
+}
+/* sharing: one light to each row, round after round */
+function divFilm(total, by) {
+  const q = Math.round(total / by), f = new Film(42), g = c => (q > 5 && c > 4 ? .35 : 0), rw = q + g(9) + .5; f.w = Math.max(rw, 6); f.h = by * 1.14 + .85 + 1.75; const x0 = (f.w - rw) / 2, X = j => x0 + .75 + j + g(j), slot = { id: 'm', x: f.w / 2, y: f.h - .65, px: 1.3, w: f.w + 1 }, row = [];
+  for (let r = 0; r < by; r++) f.tray(x0, r * 1.14 + .02, rw, 1.06); f.cap(slot, eq(total, ':', by)).wait(.9); for (let j = 0; j < q; j++) { for (let r = 0; r < by; r++) { const y = r * 1.14 + .55, e = f.bead(X(j) + .5, y - .9, j % 2 ? 'p' : 'y', 0); f.to(e, { x: X(j), y, a: 1 }, .35, f.now + r * .07); if (!r) row.push(e); } f.tick(); f.wait(by * .07 + .55); }
+  f.wait(.4).stop(); for (let j = 0; j < q; j++) { const n = f.el('n', X(j), by * 1.14 + .4, (j + 1) * by + '', 0, { px: .64 }); f.to(n, { a: 1 }, .25); f.tick(); f.wait(.38); } f.cap(slot, eq(by, '·', q, '=', total), 1).wait(1.5); f.mark(x0, .02, rw, 1.06); row.forEach((e, j) => { f.text(e, j + 1); f.to(e, { pop: 1 }, .3); f.tick(); f.wait(.28); }); f.cap(slot, eq(total, ':', by, '=', q), 1); return f.wait(.6).end();
+}
+/* two heaps side by side; step 2 puts the open sign between them */
+function cmpFilm(h) {
+  const side = p => (p && p.o ? { a: +p.a, o: p.o, b: +p.b } : null), S = [side(h.l), side(h.r)], v = [h.a | 0, h.b | 0], most = Math.max(...v, ...S.map(p => (p ? p.a : 0))), small = most <= 10, cols = i => Math.max(1, Math.ceil(Math.max(v[i], S[i] ? S[i].a : 0) / 10)), f = new Film(small ? 34 : 30), cw = i => Math.max(cols(i) * PITCH, S[i] ? 5.6 : 3), hh = small ? Math.max(5, most) + (most > 5 ? .35 : 0) : 10.35, mid = 3.6; f.w = cw(0) + mid + cw(1); f.h = hh + 2.1; const X = [0, cw(0) + mid], E = [[], []], slot = i => ({ id: 's' + i, x: X[i] + cw(i) / 2, y: f.h - .75, px: 1.55, w: cw(i) + 1.4 });
+  for (const i of [0, 1]) { const p = S[i], n = Math.max(v[i], p ? p.a : 0), x0 = X[i] + (cw(i) - cols(i) * PITCH) / 2 + PITCH / 2; for (let k = 0; k < n; k++) { const e = f.bead(x0 + (k / 10 | 0) * PITCH, hh - 10.35 + rodY(k % 10), !p || k < p.a ? 'y' : 'p', !p || k < p.a ? 1 : 0); E[i].push(e); } f.cap(slot(i), p ? p.a : v[i]); }
+  f.wait(1.1); for (const i of [0, 1]) { const p = S[i]; if (!p) continue; f.cap(slot(i), eq(p.a, p.o, p.b)); if (p.o === '+') { for (let k = p.a; k < v[i]; k++) f.to(E[i][k], { a: 1, pop: 1 }, .35, f.now + (k - p.a) * .06); } else for (let k = p.a - 1, n = 0; k >= v[i]; k--, n++) f.to(E[i][k], { k: 'no' }, .35, f.now + n * .08); f.tick(); f.wait(Math.min(20, p.b) * .07 + 1); }
+  f.stop(); f.wait(.4); for (const i of [0, 1]) if (S[i]) { f.cap(slot(i), v[i], 1).wait(.9); } const d = v[0] - v[1], big = d > 0 ? 0 : 1; if (d) for (let k = Math.min(...v); k < v[big]; k++) f.to(E[big][k], { k: 'g', pop: 1 }, .4, f.now + (k - Math.min(...v)) * .03); f.wait(.6);
+  const sg = f.el('s', cw(0) + mid / 2, hh / 2, d > 0 ? '>' : d < 0 ? '<' : '=', 0); f.to(sg, { a: 1, pop: 1 }, .5); f.tick(); return f.wait(.8).end();
+}
+
+const film = (h, asp) => {
+  const n = v => Math.max(0, Math.round(+v || 0));
+  if (h.t === 'add') { const a = n(h.a), b = n(h.b) + n(h.c); return a + b <= 20 ? addSmall(a, b, asp, h.first) : addTens(a, b); }
+  if (h.t === 'sub') { const a = n(h.a), b = Math.min(a, n(h.b)); return a <= 20 ? subSmall(a, b, asp) : subTens(a, b); }
+  if (h.t === 'gapadd' || h.t === 'pair') { const s = n(h.total), a = Math.min(s, n(h.a)); return s <= 20 ? gapSmall(a, s, asp) : gapBig(a, s, eq(a, '+ ? =', s)); }
+  if (h.t === 'gapsub') { const s = n(h.total), l = Math.min(s, n(h.left)), q = eq(s, '− ? =', l); return s <= 20 ? subSmall(s, s - l, asp, q) : gapBig(l, s, q); }
+  if (h.t === 'mul') return mulFilm(Math.max(1, n(h.rows)), Math.max(1, n(h.cols))); if (h.t === 'div') return divFilm(n(h.total), Math.max(1, n(h.by))); if (h.t === 'cmp') return cmpFilm(h); return null;
+};
+/* a chain is played link by link */
+const films = (h, asp) => { const a = [], F = h.first; if (F && F.o) { const o = String(F.o); const p = film({ t: o === '+' ? 'add' : o === '·' ? 'mul' : o === ':' ? 'div' : 'sub', a: F.a, b: F.b, rows: F.b, cols: F.a, total: F.a, by: F.b }, asp); if (p) a.push(p); } const m = film(h, asp); if (m) a.push(m); return a; };
+
 const Help = {
-  h: null, t: 0, step: 1, a: 0,
-  open(h, step = 1) { if (!h) return; if (this.h !== h || this.step !== step) { this.t = 0; this.n = -1; } this.h = h; this.step = step; }, close() { this.h = null; },
+  h: null, t: 0, step: 1, a: 0, list: [], n: 0,
+  open(h, step = 1) { if (!h) return; if (this.h !== h) { this.t = 0; this.n = -1; this.last = null; this.step = step; this.h = h; return; } if (step > this.step) this.t = Math.min(this.t, this.end(this.step)); this.step = Math.max(step, this.step); }, close() { this.h = null; },
+  again() { this.t = 0; this.n = -1; },
+  /* how long the film lasts for this step */
+  end(step = this.step) { const L = this.list; if (!L.length) return 0; let s = 0; for (let i = 0; i < L.length - 1; i++) s += L[i].dur + 1.6; return s + (step > 1 ? L[L.length - 1].dur : L[L.length - 1].half); },
+  over(s = 0) { return !!this.h && this.step > 1 && this.last === this.h && this.t > this.end() + s; },
+  finish() { if (!this.h) return; this.step = 2; if (this.last === this.h) this.t = Math.max(this.t, this.end(2)); },
   draw(c, R, dt) {
-    this.a = clamp(this.a + (this.h ? dt * 5 : -dt * 7)); if (this.h) this.last = this.h; const h = this.last; if (!this.a || !h) return; this.t += dt;
-    c.save(); c.globalAlpha = this.a; const g = 14; c.translate(R.x + R.w / 2, R.y + R.h / 2); c.scale(.94 + .06 * ease(this.a), .94 + .06 * ease(this.a)); c.translate(-R.x - R.w / 2, -R.y - R.h / 2);
-    let S = null; try { S = this.plan(h, { x: R.x + g, y: R.y + g, w: R.w - 2 * g, h: R.h - 2 * g }); } catch (e) { console.error('help', h, e); }
-    if (S) { const pad = 14, x0 = Math.max(R.x, S.box[0] - pad), y0 = Math.max(R.y, S.box[1] - pad), x1 = Math.min(R.x + R.w, S.box[2] + pad), y1 = Math.min(R.y + R.h, S.box[3] + pad); panel(c, x0, y0, x1 - x0, y1 - y0, 22, 'rgba(24,16,74,.84)'); S.paint(c); } c.restore();
+    this.a = clamp(this.a + (this.h ? dt * 5 : -dt * 7)); const pad = Math.min(R.w, R.h) > 260 ? 20 : 13, w = R.w - 2 * pad, hh = R.h - 2 * pad, asp = Math.round(w / Math.max(1, hh) * 20) / 20;
+    if (this.h && (this.last !== this.h || this.asp !== asp)) { this.asp = asp; this.last = this.h; try { this.list = films(this.h, asp); } catch (e) { console.error('help', this.h, e); this.list = []; } } if (!this.a || !this.list.length) return;
+    this.t += dt; const lim = this.end(), t = Math.min(this.t, lim); let i = 0, s = 0; while (i < this.list.length - 1 && t > s + this.list[i].dur + 1.6) { s += this.list[i].dur + 1.6; i++; } const f = this.list[i], q = t - s, tick = f.ticks.filter(x => x <= q).length + i * 1000; if (tick > this.n) { if (this.n >= 0 || tick % 1000) Snd.bead(tick % 1000); this.n = tick; }
+    const d = Math.min(w / f.w, hh / f.h, f.max), fw = f.w * d, fh = f.h * d, x0 = R.x + (R.w - fw) / 2, y0 = R.y + (R.h - fh) / 2; c.save(); c.globalAlpha = this.a; const z = .94 + .06 * ease(this.a), cx = R.x + R.w / 2, cy = R.y + R.h / 2; c.translate(cx, cy); c.scale(z, z); c.translate(-cx, -cy);
+    /* the panel glides from one size to the next */ const B = [x0 - pad, y0 - pad, fw + 2 * pad, fh + 2 * pad]; if (!this.box || this.a < .3 || this.bw !== W) { this.box = B; this.bw = W; } else this.box = this.box.map((v, k) => v + (B[k] - v) * Math.min(1, dt * 7)); const [bx, by, bw, bh] = this.box; panel(c, bx, by, bw, bh, 26, 'rgba(255,233,168,.5)'); panel(c, bx + 2.5, by + 2.5, bw - 5, bh - 5, 23.5, '#21175c');
+    c.globalAlpha = this.a * Math.min(1, i ? ease(q * 3) : 1) * (i < this.list.length - 1 ? 1 - ease((q - f.dur - 1.2) * 3) : 1); this.paint(c, f, q, d, x0, y0, this.t - lim); c.globalAlpha = this.a;
+    if (this.t > lim + .8) { const r = 13, x = this.rx = bx + bw - r - 9, y = this.ry = by + r + 9; c.globalAlpha = this.a * .8 * ease((this.t - lim - .8) * 2); c.strokeStyle = c.fillStyle = '#ffe9a8'; c.lineWidth = 2.6; c.lineCap = 'round'; c.beginPath(); c.arc(x, y, r * .6, -.4, 4.2); c.stroke(); c.save(); c.translate(x + Math.cos(-.4) * r * .6, y + Math.sin(-.4) * r * .6); c.beginPath(); c.moveTo(-5, -.5); c.lineTo(4, 1); c.lineTo(1.5, -7); c.closePath(); c.fill(); c.restore(); }
+    c.restore();
   },
-  B(c, x, y, d, k, a = 1, num) { if (a <= 0) return; const A = c.globalAlpha; c.globalAlpha = A * a; const s = bead(d, k); c.drawImage(s.c, x - s.w / 2, y - s.h / 2, s.w, s.h); if (num) say(c, num, x, y, d * .5, 'ink'); c.globalAlpha = A; },
-  tick(i) { if (i > this.n) { this.n = i; Snd.bead(i); } },
-  /* garlands of ten on the left, single lights in frames on the right */
-  tens(R, tens, ones, cap) {
-    const nt = Math.max(1, tens), fr = ones > 10 ? 2 : 1, cw = nt * 1.22 + (ones ? 1.7 + 5 * 1.42 : 0), rows = 10.2 + (cap ? 2.1 : 0), d = Math.min(R.w / cw, R.h / rows, 30), w = cw * d, x0 = R.x + (R.w - w) / 2 + d * .61, y0 = R.y + (R.h - rows * d) / 2 + d * .55, ox = x0 + nt * 1.22 * d + d * 1.5, H1 = 10 * d, fh = 2 * 1.42 * d, gap = d * .8, oy = y0 - d * .5 + (H1 - (fr * fh + (fr - 1) * gap)) / 2 + d * .71;
-    return { d, box: [x0 - d * .6, y0 - d * .5, x0 - d * .6 + w, y0 - d * .5 + rows * d], rod: (r, j) => [x0 + r * 1.22 * d, y0 + (9 - j) * d], one: n => [ox + (n % 5) * 1.42 * d, oy + Math.floor(n / 10) * (fh + gap) + Math.floor((n % 10) / 5) * 1.42 * d],
-      rails: (c, n) => { for (let r = 0; r < n; r++) panel(c, x0 + (r * 1.22 - .54) * d, y0 - .56 * d, 1.08 * d, 10.12 * d, .5 * d, 'rgba(225,215,255,.13)'); },
-      frames: (c, n = fr) => { if (ones) for (let f = 0; f < n; f++) { c.strokeStyle = 'rgba(225,215,255,.38)'; c.lineWidth = 1.5; const x = ox - .71 * d, y = oy - .71 * d + f * (fh + gap); c.strokeRect(x, y, 5 * 1.42 * d, fh); } }, capY: y0 + H1 + d * .75, tx: x0 + (nt - 1) * .61 * d, ox: ox + 2 * 1.42 * d };
-  },
-  /* one or two frames of ten with large places */
-  frame(R, n) {
-    const f = n > 10 ? 2 : 1, side = R.w > R.h * 1.9 || f === 1, cw = (side ? f * 5 + (f - 1) * .5 : 5), ch = (side ? 2 : f * 2 + (f - 1) * .4), d = Math.min(R.w / cw, R.h / ch, 66), x0 = R.x + (R.w - cw * d) / 2, y0 = R.y + (R.h - ch * d) / 2, at = i => { const k = Math.floor(i / 10), j = i % 10; return [x0 + (side ? k * 5.5 * d : 0) + (j % 5 + .5) * d, y0 + (side ? 0 : k * 2.4 * d) + (Math.floor(j / 5) + .5) * d]; };
-    return { d: d * .84, at, box: [x0, y0, x0 + cw * d, y0 + ch * d], frames: c => { c.strokeStyle = 'rgba(225,215,255,.45)'; c.lineWidth = 2; for (let k = 0; k < f; k++) { const [x, y] = at(k * 10); c.strokeRect(x - d / 2, y - d / 2, 5 * d, 2 * d); c.globalAlpha *= .5; c.beginPath(); for (let i = 1; i < 5; i++) { c.moveTo(x - d / 2 + i * d, y - d / 2); c.lineTo(x - d / 2 + i * d, y + 1.5 * d); } c.moveTo(x - d / 2, y + d / 2); c.lineTo(x + 4.5 * d, y + d / 2); c.stroke(); c.globalAlpha *= 2; } } };
-  },
-  plan(h, R) {
-    const t = this.t, two = this.step > 1, B = this.B, go = (a, d = .5) => ease((t - a) / d), n0 = v => Math.max(0, v | 0), self = this;
-    if (h.t === 'add') {
-      const a = n0(h.a), b = n0(h.b) + n0(h.c), s = a + b;
-      if (s <= 20) { const F = this.frame(R, s); return { box: F.box, paint(c) { F.frames(c); for (let i = 0; i < s; i++) { const [x, y] = F.at(i), k = two ? clamp((t - .3 - i * .22) * 6) : 1; if (i < a) { B(c, x, y, F.d, 'y', two ? .45 + .55 * k : 1, two && k > .5 ? i + 1 : 0); } else { const q = two ? 1 : go(.55 + (i - a) * .12, .45), y1 = y + (1 - q) * F.d * 1.2; B(c, x, y1, F.d, 'p', two ? .45 + .55 * k : q, two && k > .5 ? i + 1 : 0); if (!two && q > .5) self.tick(i); } if (two && k > .5) self.tick(i); } } }; }
-      const ta = a / 10 | 0, tb = b / 10 | 0, oa = a % 10, ob = b % 10, os = oa + ob, up = os >= 10 ? 1 : 0, P = this.tens(R, ta + tb + up, os, 1);
-      return { box: P.box, paint(c) {
-        P.frames(c); P.rails(c, ta + tb); for (let r = 0; r < ta + tb; r++) for (let j = 0; j < 10; j++) { const [x, y] = P.rod(r, j); B(c, x, y, P.d, r < ta ? 'y' : 'p', r < ta ? 1 : go(.3 + (r - ta) * .12, .3)); }
-        const m = go(1.3, .7), f = up ? go(2.7, .9) : 0;
-        for (let i = 0; i < os; i++) { const A = i < oa, s0 = P.one(A ? i : os > 10 ? 10 + i - oa : i), e = P.one(i); let x = A ? e[0] : lerp(s0[0], e[0], m), y = A ? e[1] : lerp(s0[1], e[1], m); if (up && i < 10 && f > 0) { const q = P.rod(ta + tb, i); x = lerp(x, q[0], f); y = lerp(y, q[1], f) - Math.sin(f * Math.PI) * P.d; } B(c, x, y, P.d, A ? 'y' : 'p', A ? 1 : go(.7, .3)); }
-        if (up && f <= 0 && m >= 1) { const [x, y] = P.one(0); c.strokeStyle = '#ffd75e'; c.lineWidth = 3; c.strokeRect(x - .71 * P.d, y - .71 * P.d, 7.1 * P.d, 2.84 * P.d); } if (up && f > .98) self.tick(4);
-        const px = P.d * 1.25, T1 = (ta + tb) * 10, full = two && t > (up ? 3.7 : 1.6); say(c, full ? T1 + up * 10 : tb && ta ? `${ta * 10} + ${tb * 10}` : T1 || (up ? 10 : ''), P.tx, P.capY, px, 'pale'); if (os) say(c, full ? os - up * 10 : oa && ob ? `${oa} + ${ob}` : os, P.ox, P.capY, px, 'pale');
-      } };
+  paint(c, f, t, d, x0, y0, rest) {
+    const A = c.globalAlpha, X = v => x0 + v * d, Y = v => y0 + v * d;
+    for (const e of f.trays) { const a = now1(e, t).a; if (a <= .01) continue; c.globalAlpha = A * a; panel(c, X(e.x), Y(e.y), e.w * d, e.h * d, Math.min(.5, e.h / 2) * d, 'rgba(225,215,255,.14)'); }
+    for (const m of f.marks) { const a = ease((t - m.t) * 4) * (1 - ease((t - m.e) * 3)); if (a <= .01) continue; const r = Math.min(.5, m.h / 2) * d; c.globalAlpha = A * a * .3; panel(c, X(m.x), Y(m.y), m.w * d, m.h * d, r, '#ffd75e'); c.globalAlpha = A * a; c.strokeStyle = '#ffd75e'; c.lineWidth = Math.max(2, d * .1); c.stroke(); }
+    for (const e of f.els) {
+      const s = now1(e, t); if (s.a <= .01) continue; c.globalAlpha = A * s.a; const x = X(s.x), y = Y(s.y), z = s.z * (s.k === 'no' ? 1 + .045 * Math.sin(T * 4) : 1);
+      if (e.type === 'r') { const p = rodPic(d, s.k); c.drawImage(p.c, x - p.w / 2, y - .75 * d, p.w, p.h); } else if (e.type === 'n') say(c, s.k, x, y, e.px * d, e.gold ? 'gold' : 'pale', s.z); else if (e.type === 's') { shine(c, x, y, d * 2.2, .5 * s.a); say(c, s.k, x, y, d * 4.6, 'gold', s.z); }
+      else { const b = e.z ? BIG : 1, p = bead(d * b, s.k), v = z / b; c.drawImage(p.c, x - p.w / 2 * v, y - p.h / 2 * v, p.w * v, p.h * v); let n = ''; for (const q of e.nums || []) if (t >= q.t) n = q.s; if (n) say(c, n, x, y, d * (n.length > 1 ? .46 : .52), s.k === 'no' ? 'pale' : 'ink'); }
     }
-    if (h.t === 'sub') {
-      const a = n0(h.a), b = Math.min(a, n0(h.b)), l = a - b;
-      if (a <= 20) { const F = this.frame(R, a); return { box: F.box, paint(c) { F.frames(c); for (let i = 0; i < a; i++) { const [x, y] = F.at(i), q = i < l ? 0 : go(.7 + (a - 1 - i) * .13, .5), k = two && i < l ? clamp((t - 1.2 - b * .13 - i * .22) * 6) : 0; if (q > 0) B(c, x, y, F.d, 'no', q); if (q < 1) B(c, x + q * F.d * .5, y - q * F.d * 1.5, F.d, 'y', 1 - q, k > .5 ? i + 1 : 0); if (q > .1 && q < .9) self.tick(a - i); if (k > .5) self.tick(100 + i); } } }; }
-      const ta = a / 10 | 0, oa = a % 10, tb = b / 10 | 0, ob = b % 10, br = oa < ob ? 1 : 0, ones = oa + br * 10, P = this.tens(R, ta, Math.max(ones, 1), 1), lt = ta - br - tb, lo = ones - ob;
-      return { box: P.box, paint(c) {
-        P.frames(c, ones > 10 ? 2 : 1); P.rails(c, ta); const f = br ? go(.7, .9) : 0, t1 = br ? 2 : .8, t2 = t1 + .3 + tb * .25;
-        for (let r = 0; r < ta - br; r++) { const q = r < lt ? 0 : go(t1 + (ta - br - 1 - r) * .22, .45); for (let j = 0; j < 10; j++) { const [x, y] = P.rod(r, j); if (q > 0) B(c, x, y, P.d, 'no', q * .7); B(c, x, y - q * P.d * 2, P.d, 'y', 1 - q); } if (q > .1 && q < .9) self.tick(r + 20); }
-        for (let i = 0; i < ones; i++) { let [x, y] = P.one(i); const fromRod = br && i >= oa, q = i < lo ? 0 : go(t2 + (ones - 1 - i) * .12, .4); if (fromRod) { const s = P.rod(ta - 1, i - oa); x = lerp(s[0], x, f); y = lerp(s[1], y, f) - Math.sin(f * Math.PI) * P.d; } if (q > 0) B(c, x, y, P.d, 'no', q * .7); B(c, x, y - q * P.d * 1.4, P.d, fromRod ? 'p' : 'y', 1 - q); if (q > .1 && q < .9) self.tick(60 - i); }
-        const px = P.d * 1.25, end = two && t > t2 + ob * .12 + .4, w = br && f > .9 ? 1 : 0, T1 = (ta - w) * 10, O1 = oa + w * 10; say(c, end ? lt * 10 || '' : tb && T1 ? `${T1} − ${tb * 10}` : T1 || '', P.tx, P.capY, px, 'pale'); if (O1) say(c, end ? lo : ob && (!br || w) ? `${O1} − ${ob}` : O1, P.ox, P.capY, px, 'pale');
-      } };
-    }
-    if (h.t === 'gapadd' || h.t === 'gapsub' || h.t === 'pair') {
-      const s = n0(h.total), a = Math.min(s, n0(h.t === 'gapadd' ? h.a : h.t === 'gapsub' ? h.left : h.a)), rest = s - a;
-      if (s <= 20) { const F = this.frame(R, s); return { box: F.box, paint(c) { F.frames(c); for (let i = 0; i < s; i++) { const [x, y] = F.at(i), k = two && i >= a ? clamp((t - .4 - (i - a) * .3) * 6) : 0; B(c, x, y, F.d, i < a || !a ? 'y' : 'no', i < a || !a ? 1 : .75 + .25 * Math.sin(t * 5)); if (k > 0 && a) { B(c, x, y, F.d, 'p', k, i - a + 1); if (k > .5) self.tick(i - a); } } } }; }
-      const P = this.tens(R, Math.ceil(s / 10), 0, 0); return { box: P.box, paint(c) { P.rails(c, Math.ceil(s / 10)); for (let i = 0; i < s; i++) { const [x, y] = P.rod(i / 10 | 0, i % 10), on = i < a || !a, k = two && !on ? clamp((t - .4 - (i - a) * .06) * 6) : 0; B(c, x, y, P.d, on ? 'y' : 'no', on ? 1 : .75 + .25 * Math.sin(t * 5)); if (k > 0) { B(c, x, y, P.d, 'p', k); if (k > .5) self.tick(i - a); } } } };
-    }
-    if (h.t === 'mul' || h.t === 'div') {
-      const mul = h.t === 'mul', rows = Math.max(1, n0(mul ? h.rows : h.by)), cols = Math.max(1, mul ? n0(h.cols) : Math.round(h.total / h.by)), d = Math.min((R.w) / (cols + (mul ? 2.6 : .8)), R.h / (rows * 1.12), 44), w = (cols + (mul ? 2.6 : .8)) * d, ht = rows * 1.12 * d, x0 = R.x + (R.w - w) / 2, y0 = R.y + (R.h - ht) / 2;
-      return { box: [x0, y0, x0 + w, y0 + ht], paint(c) { for (let r = 0; r < rows; r++) { const y = y0 + (r + .5) * 1.12 * d; panel(c, x0, y - d * .52, (cols + .5) * d, d * 1.04, d * .4, 'rgba(255,255,255,.1)'); for (let j = 0; j < cols; j++) { const k = mul ? go(.15 + r * (two ? .5 : .16), .25) : clamp((t - .3 - (j * rows + r) * Math.min(.14, 5 / (rows * cols))) * 7); B(c, x0 + (j + .75) * d, y - (1 - k) * d * .7, d * .92, r % 2 ? 'p' : 'y', k); if (k > .5) self.tick(mul ? r : j * rows + r); } if (mul) { const k = go(.2 + r * (two ? .5 : .16), .25); if (two || r === rows - 1 && 0) { const A = c.globalAlpha; c.globalAlpha = A * k; say(c, (r + 1) * cols, x0 + (cols + 1.65) * d, y, d * .82, 'pale'); c.globalAlpha = A; } } } } };
-    }
-    if (h.t === 'cmp') {
-      const v = [n0(h.a), n0(h.b)], wd = R.w / 2 - 10, need = k => (k > 10 ? Math.ceil(k / 10 - .001) : 0), big = Math.max(...v), rods = Math.max(1, Math.ceil(big / 10)), d = Math.min(wd / (rods * 1.22), R.h / 12.4, 30), w = rods * 1.22 * d, tot = 2 * w + 3 * d, x0 = R.x + (R.w - tot) / 2, y0 = R.y + (R.h - 12.2 * d) / 2;
-      return { box: [x0, y0, x0 + tot, y0 + 12.2 * d], paint(c) { v.forEach((m, s) => { const bx = x0 + s * (w + 3 * d); for (let i = 0; i < m; i++) { const k = clamp((t - (i / 10 | 0) * .1) * 5); B(c, bx + ((i / 10 | 0) + .61) * 1.22 * d - .14 * d, y0 + (9.5 - i % 10) * d, d, s ? 'p' : 'y', k); } say(c, m, bx + w / 2, y0 + 11.3 * d, d * 1.5, 'pale'); }); } };
-    }
-    return null;
+    const last = {}; for (const q of f.caps) if (q.t <= t) last[q.id] = q; if (last.m && last.m.s && (last.l || last.r)) { if (last.l && last.m.t >= last.l.t) last.l = 0; if (last.r && last.m.t >= last.r.t) last.r = 0; }
+    for (const q of Object.values(last)) { if (!q || !q.s) continue; const px = Math.min(q.px, q.w / wide(q.s, 1)) * d, k = Math.min(1, .7 + .3 * back((t - q.t) * 4)); c.globalAlpha = A * ease((t - q.t) * 6 + (q.t ? 0 : 1)); say(c, q.s, X(q.x), Y(q.y), px, q.gold ? 'gold' : 'pale', q.t ? k : 1); }
+    c.globalAlpha = A;
   },
 };

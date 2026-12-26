@@ -2,13 +2,16 @@
 const FONT = 'NunitoL, NunitoC, system-ui, sans-serif', INK = '#2a1f5e', clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), ease = t => { t = clamp(t); return t * t * (3 - 2 * t); }, back = t => { t = clamp(t) - 1; return 1 + t * t * (2.6 * t + 1.6); }, lerp = (a, b, t) => a + (b - a) * t, pick = a => a[Math.floor(Math.random() * a.length)];
 const free = (...a) => { for (const c of a) if (c) { c.width = c.height = 0; } };
 
-/* --- small pictures, each made once --- */
-const Cache = new Map();
+/* --- small pictures, each made once. They may take 14 million points together: Safari gives no more pictures past its limit --- */
+const Cache = new Map(), qz = z => (z > 1 ? Math.round(Math.pow(2, Math.ceil(Math.log2(z) * 3 - .01) / 3)) : 1);   // sizes that grow or shrink are made in steps
+function wipe() { for (const v of Cache.values()) free(v.c); Cache.clear(); made.px = 0; }
 function made(key, w, h, paint, fine = 1) {
   let o = Cache.get(key); if (o) { o.t = T; return o; }
-  if (Cache.size > 260) { const old = [...Cache].sort((a, b) => a[1].t - b[1].t).slice(0, 90); for (const [k, v] of old) { if (T - v.t < 1) continue; free(v.c); Cache.delete(k); } }
-  const q = DPR * fine, c = newCanvas(Math.max(1, Math.ceil(w * q)), Math.max(1, Math.ceil(h * q))), x = c.getContext('2d'); x.scale(q, q); try { paint(x); } catch (e) { console.error(key, e); } o = { c, w, h, t: T }; Cache.set(key, o); return o;
+  const q = DPR * fine, need = w * h * q * q; if (Cache.size > 260 || made.px + need > 14e6) for (const [k, v] of [...Cache].sort((a, b) => a[1].t - b[1].t)) { if (T - v.t < .5 || (Cache.size < 170 && made.px + need < 9e6)) break; made.px -= v.c.width * v.c.height; free(v.c); Cache.delete(k); }
+  const blank = () => newCanvas(Math.max(1, Math.ceil(w * q)), Math.max(1, Math.ceil(h * q))); let c = blank(), x = c.getContext('2d'); if (!x) { free(c); wipe(); c = blank(); x = c.getContext('2d'); }
+  if (x) try { x.scale(q, q); paint(x); } catch (e) { console.error(key, e); } o = { c, w, h, t: T }; Cache.set(key, o); made.px += c.width * c.height; return o;
 }
+made.px = 0;
 const put = (c, o, x, y, k = 1, rot = 0, kx = 1) => { if (!o || !o.c.width) return; o.t = T; c.save(); c.translate(x, y); if (rot) c.rotate(rot); c.scale(k * kx, k); c.drawImage(o.c, -o.w / 2, -o.h / 2, o.w, o.h); c.restore(); };
 /* a picture from the kit, z points wide. how: '' without eyes, 'full' with eyes, 'shade' only its shape */
 const pic = (id, z, how = '') => made(`p|${id}|${Math.round(z)}|${how}`, z, z, c => {
@@ -36,8 +39,8 @@ const say = (c, s, x, y, px, how, k = 1, rot = 0) => put(c, word(s, px, how), x,
 /* --- buttons: one family. Cream discs with a dark sign --- */
 function disc(c, x, y, r, sign, o = {}) {
   const on = pressed === o.id && o.id ? 1 : 0, s = made(`b|${r}|${sign}|${o.dark ? 1 : 0}`, r * 2.3, r * 2.4, g => {
-    g.translate(r * 1.15, r * 1.12); if (!o.dark) { g.fillStyle = 'rgba(20,12,66,.5)'; g.beginPath(); g.arc(0, r * .1, r, 0, TAU); g.fill(); } const f = g.createLinearGradient(0, -r, 0, r); f.addColorStop(0, '#fffdf2'); f.addColorStop(1, '#ffe6b0'); g.fillStyle = o.dark ? 'rgba(28,20,84,.62)' : f; g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill();
-    g.strokeStyle = g.fillStyle = o.dark ? '#fff' : INK; g.lineCap = g.lineJoin = 'round'; g.lineWidth = r * .17; const u = r / 10, ln = (...p) => { g.beginPath(); p.forEach((q, i) => i ? g.lineTo(q[0] * u, q[1] * u) : g.moveTo(q[0] * u, q[1] * u)); g.stroke(); };
+    g.translate(r * 1.15, r * 1.12); if (!o.dark) { g.fillStyle = 'rgba(20,12,66,.5)'; g.beginPath(); g.arc(0, r * .1, r, 0, TAU); g.fill(); } const f = g.createLinearGradient(0, -r, 0, r); f.addColorStop(0, '#fffdf2'); f.addColorStop(1, '#ffe6b0'); g.fillStyle = o.dark ? 'rgba(62,48,140,.9)' : f; g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill(); if (o.dark) { g.strokeStyle = 'rgba(255,244,207,.5)'; g.lineWidth = 2; g.beginPath(); g.arc(0, 0, r - 1, 0, TAU); g.stroke(); }
+    g.strokeStyle = g.fillStyle = o.dark ? '#fff6da' : INK; g.lineCap = g.lineJoin = 'round'; g.lineWidth = r * .17; const u = r / 10, ln = (...p) => { g.beginPath(); p.forEach((q, i) => i ? g.lineTo(q[0] * u, q[1] * u) : g.moveTo(q[0] * u, q[1] * u)); g.stroke(); };
     if (sign === 'x') { ln([-3.4, -3.4], [3.4, 3.4]); ln([3.4, -3.4], [-3.4, 3.4]); }
     else if (sign === 'next') { ln([-4.6, 0], [4.4, 0]); ln([.4, -4.2], [4.6, 0], [.4, 4.2]); }
     else if (sign === 'on' || sign === 'off') { g.beginPath(); g.moveTo(-5.4 * u, -1.9 * u); g.lineTo(-3 * u, -1.9 * u); g.lineTo(.2 * u, -4.8 * u); g.lineTo(.2 * u, 4.8 * u); g.lineTo(-3 * u, 1.9 * u); g.lineTo(-5.4 * u, 1.9 * u); g.closePath(); g.fill(); g.lineWidth = r * .13; if (sign === 'on') { for (const q of [3, 5.6]) { g.beginPath(); g.arc(.6 * u, 0, q * u, -.8, .8); g.stroke(); } } else { ln([2.8, -1.8], [6.2, 1.8]); ln([6.2, -1.8], [2.8, 1.8]); } }
@@ -83,25 +86,63 @@ const PLAIN = { id: '', name: '', air: 'fireflies', night: '#2b2a72', glow: '#ff
   [['#7f86dc', 470], ['#5a9fb8', 560], ['#4aa58a', 650], ['#2f6b6a', 790]].forEach(([f, y], n) => { c.fillStyle = f; c.beginPath(); c.moveTo(0, h); for (let x = 0; x <= w + 20; x += 20) c.lineTo(x, y + Math.sin(x / 150 + n * 2 + a) * 24); c.lineTo(w, h); c.fill(); });
   return { posts: Array.from({ length: 8 }, (_, i) => [w * (.09 + .82 * i / 7), i % 2 ? 610 : 715, i % 2 ? .8 : 1]), moon: [w * .85, 130, 50], secrets: [] }; } };
 function moonAge(d = Date.now()) { const a = (d / 86400000 - 10962.76) % 29.530588; return a < 0 ? a + 29.530588 : a; }              // days since the new moon
+/* where the 1000 units of a landscape lie on this screen: a tall screen gets more sky above, a low one more ground below */
+const view = () => { const k = Math.min(H / 1000, W / 590), oy = H - 1000 * k; return { k, oy: H < 460 && oy < 1 ? -.11 * H : oy, w: W / k, top: Math.max(0, oy / k), made: `${W} ${H} ${DPR}` }; };
+const good = r => r && Array.isArray(r.posts) && r.posts.length >= 8 && r.posts.every(p => p[0] >= 0 && p[1] > 0);
+const sheet = v => { const c = newCanvas(Math.round(W * DPR), Math.round(H * DPR)), x = c.getContext('2d'); x.setTransform(DPR * v.k, 0, 0, DPR * v.k, 0, v.oy * DPR); return [c, x]; };
+/* the added sky or ground: one calm colour taken from the edge of the painting, which melts into it */
+function extend(c, v) {
+  if (Math.abs(v.oy) < .5) return; const x = c.getContext('2d'), sky = v.oy > 0, y0 = (sky ? v.oy : H + v.oy) * DPR, soft = (sky ? 60 : 46) * v.k * DPR, end = sky ? 0 : c.height, e = newCanvas(16, 1), ex = e.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0);
+  let col = '#2b2a72'; try { ex.drawImage(c, c.width * .25, y0 + (sky ? 4 * v.k * DPR + 1 : -8 * v.k * DPR - 3), c.width * .5, 2, 0, 0, 16, 1); const d = ex.getImageData(0, 0, 16, 1).data, s = [0, 0, 0]; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200) { n++; for (const j of [0, 1, 2]) s[j] += d[i + j]; } if (n) col = hex(s.map(q => q / n)); } catch (z) { /* the common night colour */ } free(e);
+  x.globalCompositeOperation = 'destination-out'; let g = x.createLinearGradient(0, y0, 0, y0 + (sky ? soft : -soft)); g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; const a = y0 + (sky ? soft : -soft); x.fillRect(0, Math.min(a, end), c.width, Math.abs(a - end));
+  x.globalCompositeOperation = 'destination-over'; g = x.createLinearGradient(0, y0, 0, end); g.addColorStop(0, col); g.addColorStop(1, mix(col, '#0a0630', sky ? .25 : .45)); x.fillStyle = g; x.fillRect(0, Math.min(a, end), c.width, Math.abs(a - end)); x.globalCompositeOperation = 'source-over';
+}
+/* The next landscape, painted a little in every frame while she looks at something else. */
+const PROPS = { globalAlpha: 1, globalCompositeOperation: 'source-over', fillStyle: '#000', strokeStyle: '#000', lineWidth: 1, lineCap: 'butt', lineJoin: 'miter', lineDashOffset: 0, miterLimit: 10 };
+function recorder(real) {
+  const ops = [], st = [], o = { ops, save() { st.push({ ...s }); ops.push('save', []); }, restore() { if (st.length) s = st.pop(); ops.push('restore', []); } }; let s = { ...PROPS };
+  for (const n of ['createLinearGradient', 'createRadialGradient', 'createPattern']) o[n] = (...a) => real[n](...a);
+  for (const n of ['translate', 'scale', 'rotate', 'transform', 'beginPath', 'closePath', 'moveTo', 'lineTo', 'bezierCurveTo', 'quadraticCurveTo', 'arc', 'arcTo', 'ellipse', 'rect', 'clip', 'fill', 'stroke', 'fillRect', 'strokeRect', 'clearRect', 'setLineDash', 'drawImage']) o[n] = (...a) => { ops.push(n, a); };
+  for (const p in PROPS) Object.defineProperty(o, p, { get: () => s[p], set(v) { s[p] = v; ops.push(p, v); } }); return o;
+}
+const Ahead = {
+  j: null,
+  start() {
+    if (this.j) return; const here = scr && scr.st && scr.st.o.id, o = nextWorld(1, here), v = view(), seed = Math.floor(Math.random() * 2e9); if (!o || o.id === here) { this.j = { bad: 1 }; return; }
+    try { const [c, x] = sheet(v), rec = recorder(x), r = o.paint(rec, v.w, 1000, seeded(seed), v.top); if (!good(r)) throw new Error('no posts'); this.j = { o, seed, c, x, r, v, z: o.z, ops: rec.ops, i: 0 }; } catch (e) { console.warn('not ahead', o.id, e.message); this.j = { bad: 1 }; }
+  },
+  step(n = 40) {
+    const j = this.j; if (!j || j.bad || j.done) return; const { x, ops } = j;
+    for (; j.i < ops.length; j.i += 2) { const f = ops[j.i], a = ops[j.i + 1]; if (typeof x[f] === 'function') { x[f](...a); if ((f === 'fill' || f === 'stroke' || f === 'fillRect') && --n <= 0) { j.i += 2; break; } } else x[f] = a; }
+    if (j.i >= ops.length) { extend(j.c, j.v); j.ops = null; j.done = 1; }
+  },
+  /* the prepared landscape, or a new one at once */
+  take() {
+    const j = this.j; if (j && !j.bad && j.v.made === view().made) { try { this.step(1e9); this.j = null; seenWorld(j.o.id); return new Stage(j.o, j.seed, j); } catch (e) { console.error(e); this.j = j; } }
+    this.drop(); return new Stage(nextWorld(), Math.floor(Math.random() * 2e9));
+  },
+  drop() { if (this.j) free(this.j.c); this.j = null; },
+};
 class Stage {
-  constructor(world, seed) { this.o = world || PLAIN; this.seed = seed; this.light = []; this.all = 0; this.t0 = T; this.star = null; this.nextStar = T + 7 + Math.random() * 14; this.own = []; this.moonTap = 0; this.moonN = 0; this.act = null; this.size(); Air.set(this.o.air); }
-  size() {
-    this.k = Math.min(H / 1000, W / 590); this.oy = H - 1000 * this.k; const w = W / this.k; this.w = w; free(this.lit, this.base, this.dk); this.made = `${W} ${H} ${DPR}`;
-    const paint = o => { const c = newCanvas(Math.round(W * DPR), Math.round(H * DPR)), x = c.getContext('2d'); x.setTransform(DPR * this.k, 0, 0, DPR * this.k, 0, this.oy * DPR); x.save(); const r = o.paint(x, w, 1000, seeded(this.seed)); x.restore(); if (!r || !Array.isArray(r.posts) || r.posts.length < 8 || r.posts.some(p => !(p[0] >= 0 && p[1] > 0))) throw new Error('no posts'); return [c, r]; };
-    let c, r; try { [c, r] = paint(this.o); } catch (e) { console.error(this.o.id, e); this.o = PLAIN; [c, r] = paint(PLAIN); }
-    if (this.oy > .5) { const x = c.getContext('2d'), y = Math.ceil(this.oy * DPR); x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(c, 0, y, c.width, 1, 0, 0, c.width, y + 1); }                           // a very tall screen gets more sky
-    this.lit = c; this.r = r; this.posts = r.posts.slice(0, 8).map(p => ({ x: p[0] * this.k, y: this.oy + p[1] * this.k, s: p[2] * this.k })); this.secrets = (r.secrets || []).map(s => ({ ...s, px: s.x * this.k, py: this.oy + s.y * this.k, pk: s.k * this.k }));
+  constructor(world, seed, pre) { this.o = world || PLAIN; this.seed = seed; this.light = []; this.all = 0; this.t0 = T; this.star = null; this.nextStar = T + 7 + Math.random() * 14; this.own = []; this.moonTap = 0; this.moonN = 0; this.act = null; this.size(pre); Air.set(this.o.air); }
+  size(pre) {
+    const v = view(); this.k = v.k; this.oy = v.oy; this.w = v.w; this.made = v.made; free(this.lit, this.base, this.dk); this.act = null;
+    const paint = o => { const [c, x] = sheet(v); x.save(); let r; try { r = o.paint(x, v.w, 1000, seeded(this.seed), v.top); x.restore(); if (!good(r)) throw new Error('no posts'); } catch (e) { free(c); throw e; } extend(c, v); return [c, r, o.z]; };
+    let c, r, z; if (pre) ({ c, r, z } = pre); else try { [c, r, z] = paint(this.o); } catch (e) { console.error(this.o.id, e); this.o = PLAIN; [c, r] = paint(PLAIN); }
+    this.z = z; this.lit = c; this.r = r; this.posts = r.posts.slice(0, 8).map(p => ({ x: p[0] * this.k, y: this.oy + p[1] * this.k, s: p[2] * this.k })); this.secrets = (r.secrets || []).map(s => ({ ...s, px: s.x * this.k, py: this.oy + s.y * this.k, pk: s.k * this.k }));
+    this.pals = (Array.isArray(r.pals) ? r.pals : []).filter(p => p && p[0] >= 0).map(p => ({ x: p[0] * this.k, y: this.oy + p[1] * this.k, s: (p[2] || 1) * this.k }));   // where friends can stand
     this.base = newCanvas(c.width, c.height); this.dk = newCanvas(Math.max(32, Math.round(W / 6)), Math.max(32, Math.round(H / 6))); this.dirty = 1;
     const mr = clamp(Math.min(W, H) * .062, 22, 46); this.moon = r.moon ? { x: W - mr - Math.max(16, W * .025), y: mr * 1.75 + Math.max(8, H * .008), r: mr } : null;
   }
   place(i) { const p = this.posts[i]; return { x: p.x + 40 * p.s, y: p.y - 96 * p.s, s: p.s }; }                                        // where lantern i hangs
   bake() {
     const x = this.dk.getContext('2d'), sp = this.light.map((a, i) => { const p = this.place(i); return [p.x, p.y, 340 * p.s + 60 * this.k, a]; }).filter(s => s[3] > 0); darkness(x, this.dk.width, this.dk.height, W, H, this.o.night || '#2b2a72', sp, this.all);
-    const b = this.base.getContext('2d'); b.globalCompositeOperation = 'source-over'; b.drawImage(this.lit, 0, 0); b.globalCompositeOperation = 'multiply'; b.imageSmoothingEnabled = true; b.drawImage(this.dk, 0, 0, this.base.width, this.base.height); this.dirty = 0;
+    const b = this.base.getContext('2d'); b.globalCompositeOperation = 'source-over'; b.clearRect(0, 0, this.base.width, this.base.height); b.drawImage(this.lit, 0, 0); b.globalCompositeOperation = 'multiply'; b.imageSmoothingEnabled = true; b.drawImage(this.dk, 0, 0, this.base.width, this.base.height); this.dirty = 0;
   }
   draw(c, dt) {
     if (this.dirty) this.bake(); c.drawImage(this.base, 0, 0, W, H); const lit = Math.max(this.all, this.light.reduce((a, b) => a + b, 0) / 9);
-    if (this.o.live) { c.save(); c.translate(0, this.oy); c.scale(this.k, this.k); c.globalAlpha = .45 + .55 * lit; try { this.o.live(c, this.w, 1000, T); } catch (e) { console.error(e); this.o = { ...this.o, live: null }; } c.restore(); }
+    if (this.z !== undefined) this.o.z = this.z;                                                  // the book or the next landscape may have painted this one elsewhere
+    if (this.o.live && !this.still) { c.save(); c.translate(0, this.oy); c.scale(this.k, this.k); c.globalAlpha = .45 + .55 * lit; try { this.o.live(c, this.w, 1000, T); } catch (e) { console.error(e); this.still = 1; } c.restore(); }
     for (const s of this.secrets) { if (s.bad) continue; c.save(); c.translate(s.px, s.py); c.scale(s.pk, s.pk); try { if (this.act && this.act.s === s) { const q = (T - this.act.t) * 1000 / (s.ms || 2600); if (q >= 1) { this.act = null; s.idle(c, T); } else s.act(c, q); } else s.idle(c, T); } catch (e) { console.error(e); s.bad = 1; } c.restore(); }
     if (this.moon) { this.drawMoon(c); this.sky(c, dt); }
     this.own.forEach((s, i) => { if (i) { const q = this.own[i - 1]; c.strokeStyle = `rgba(255,240,190,${s.done ? .9 : .4})`; c.lineWidth = 1.6; c.beginPath(); c.moveTo(q.x, q.y); c.lineTo(s.x, s.y); c.stroke(); } }); this.own.forEach(s => { shine(c, s.x, s.y, 20, .7 + .3 * Math.sin(T * 3 + s.x)); put(c, bit('star', '#fff1b8'), s.x, s.y, .75 * back((T - s.t) * 3)); }); if (this.own.length && T - this.own[this.own.length - 1].t > 9) this.own = [];
@@ -135,9 +176,9 @@ class Stage {
 }
 /* a night cap: x, y = the middle of its brim */
 function cap(c, x, y, w, rot = 0) {
-  const s = made('cap|' + Math.round(w), w * 1.8, w * 1.5, g => { g.scale(w / 100, w / 100); g.translate(72, 118); g.lineJoin = g.lineCap = 'round'; g.lineWidth = 5; g.strokeStyle = '#4b2a86'; const f = g.createLinearGradient(0, -90, 0, 0); f.addColorStop(0, '#8f6cf0'); f.addColorStop(1, '#6b46d6'); g.fillStyle = f; const go = () => { g.beginPath(); g.moveTo(-44, -4); g.bezierCurveTo(-42, -60, -10, -96, 34, -82); g.bezierCurveTo(66, -72, 82, -44, 80, -16); g.bezierCurveTo(68, -40, 52, -50, 40, -46); g.bezierCurveTo(46, -30, 46, -16, 44, -4); g.closePath(); }; go(); g.fill(); g.save(); go(); g.clip(); g.fillStyle = '#ffd75e'; for (const [a, b] of [[-22, -34], [8, -62], [16, -26], [44, -62]]) { g.beginPath(); for (let i = 0; i < 10; i++) { const r = i % 2 ? 3 : 7, t = i * Math.PI / 5 - 1.57; g.lineTo(a + Math.cos(t) * r, b + Math.sin(t) * r); } g.closePath(); g.fill(); } g.restore(); go(); g.stroke();
+  const w0 = w; w = qz(w); const s = made('cap|' + w, w * 1.8, w * 1.5, g => { g.scale(w / 100, w / 100); g.translate(72, 118); g.lineJoin = g.lineCap = 'round'; g.lineWidth = 5; g.strokeStyle = '#4b2a86'; const f = g.createLinearGradient(0, -90, 0, 0); f.addColorStop(0, '#8f6cf0'); f.addColorStop(1, '#6b46d6'); g.fillStyle = f; const go = () => { g.beginPath(); g.moveTo(-44, -4); g.bezierCurveTo(-42, -60, -10, -96, 34, -82); g.bezierCurveTo(66, -72, 82, -44, 80, -16); g.bezierCurveTo(68, -40, 52, -50, 40, -46); g.bezierCurveTo(46, -30, 46, -16, 44, -4); g.closePath(); }; go(); g.fill(); g.save(); go(); g.clip(); g.fillStyle = '#ffd75e'; for (const [a, b] of [[-22, -34], [8, -62], [16, -26], [44, -62]]) { g.beginPath(); for (let i = 0; i < 10; i++) { const r = i % 2 ? 3 : 7, t = i * Math.PI / 5 - 1.57; g.lineTo(a + Math.cos(t) * r, b + Math.sin(t) * r); } g.closePath(); g.fill(); } g.restore(); go(); g.stroke();
     g.fillStyle = '#fff6e6'; g.beginPath(); g.arc(80, -8, 12, 0, TAU); g.fill(); g.stroke(); g.beginPath(); g.moveTo(-44, -13); g.quadraticCurveTo(0, -1, 44, -13); g.quadraticCurveTo(58, 0, 44, 11); g.quadraticCurveTo(0, 22, -44, 11); g.quadraticCurveTo(-58, 0, -44, -13); g.closePath(); g.fill(); g.stroke(); });
-  c.save(); c.translate(x, y); c.rotate(rot); c.drawImage(s.c, -w * .72, -w * 1.18, s.w, s.h); c.restore();
+  c.save(); c.translate(x, y); c.rotate(rot); c.scale(w0 / w, w0 / w); c.drawImage(s.c, -w * .72, -w * 1.18, s.w, s.h); c.restore();
 }
 
 /* --- Блимчик --- */
@@ -149,8 +190,8 @@ const Hero = {
     const late = night() && !o.bare; if (late) { z *= .9; y += z * .07; } y += bob + hop; shine(c, x, y + z * .1, z * .92, (.5 + .12 * Math.sin(T * 2.6)) * (o.dim || 1), this.TINT[this.hue]);
     if (!p) { c.fillStyle = '#ffe08a'; c.beginPath(); c.arc(x, y, z * .3, 0, TAU); c.fill(); c.fillStyle = INK; for (const s of [-1, 1]) { c.beginPath(); c.arc(x + s * z * .1, y - z * .03, z * .04, 0, TAU); c.fill(); } return; }
     c.save(); c.translate(x, y); c.rotate(Math.sin(T * 1.3) * .035 + sn * .5 + (o.rot || 0)); c.scale(1 + sq + sn * .3, 1 - sq + sn * .2); const fl = Math.abs(Math.sin(T * (up || o.fast ? 17 : 8)));
-    for (const [w, px] of [['hero_wl', 400], ['hero_wr', 600]]) if (PICS[w]) { const s = pic(w, z), k = .55 + .45 * fl; c.save(); c.translate((px - 500) / 1000 * z, z * .02); c.scale(k, .92 + .08 * fl); c.globalAlpha = .94; c.drawImage(s.c, -px / 1000 * z, -z * .52, z, z); c.restore(); }
-    c.drawImage(pic(id, z).c, -z / 2, -z / 2, z, z); if (T > this.blinkAt + .16) this.blinkAt = T + 1.6 + Math.random() * 3.4; const bl = T > this.blinkAt ? 1 : 0, l = this.look, tx = o.look ? clamp((o.look[0] - x) / 200, -1, 1) : 0, ty = o.look ? clamp((o.look[1] - y) / 160, -1, 1) : 0; l[0] += (tx - l[0]) * .1; l[1] += (ty - l[1]) * .1;
+    for (const [w, px] of [['hero_wl', 400], ['hero_wr', 600]]) if (PICS[w]) { const s = pic(w, qz(z)), k = .55 + .45 * fl; c.save(); c.translate((px - 500) / 1000 * z, z * .02); c.scale(k, .92 + .08 * fl); c.globalAlpha = .94; c.drawImage(s.c, -px / 1000 * z, -z * .52, z, z); c.restore(); }
+    c.drawImage(pic(id, qz(z)).c, -z / 2, -z / 2, z, z); if (T > this.blinkAt + .16) this.blinkAt = T + 1.6 + Math.random() * 3.4; const bl = T > this.blinkAt ? 1 : 0, l = this.look, tx = o.look ? clamp((o.look[0] - x) / 200, -1, 1) : 0, ty = o.look ? clamp((o.look[1] - y) / 160, -1, 1) : 0; const f = 1 - Math.pow(.0018, DT); l[0] += (tx - l[0]) * f; l[1] += (ty - l[1]) * f;
     c.save(); c.translate(-z / 2, -z / 2); c.scale(z / 1000, z / 1000); drawEyes(c, PICS[id].eyes ? PICS[id] : p, { x: l[0], y: l[1], blink: tk < .7 || sn ? 1 : bl }); c.restore();
     const e = p.eyes || []; if (late && e.length > 1) { const ex = (e[0].x + e[1].x) / 2, ey = Math.min(e[0].y, e[1].y), er = Math.max(e[0].r, e[1].r); cap(c, (ex + (p.cap ? p.cap[0] : 0) - 500) / 1000 * z, (ey - er * (p.cap ? p.cap[1] : 2.75) - 500) / 1000 * z, z * .29, -.06); } c.restore();
   },

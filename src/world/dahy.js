@@ -54,18 +54,26 @@
     { sky: ['#472c80', '#a04a92', '#f28070', '#ffcf7c'], sun: '#ffeb9a', haze: '#f0947e', v: ['#dc7c8c', '#b05a8c', '#7c4488'], deep: '#38205f', near: '#643474' },
   ];
   const ROOFS = [['#e0705a', '#d4587a', '#4f8fa8', '#e89a4c'], ['#c8587c', '#4a9a9c', '#e4864e', '#8a6cc4'], ['#e87a50', '#5a7cb8', '#d0607c', '#57a088']], WALLS = ['#ffe8cc', '#ffd4c0', '#e6ecf4', '#f8dcec', '#f4f0c8'], SHUT = ['#5fa8a8', '#7a8cd0', '#c06a8c', '#6fae7c'], CATS = ['#f0a060', '#6a5a80', '#e8dce8', '#8a6a78'];
+  /* where a friend may stand: feet at x, y on sound ground, the body clear of lanterns, poles and secrets. o.ok(x, y, s) returns a merit, 0 where there is no ground */
+  const places = (P0, w, sec, o) => {
+    const clear = (x, y, s) => { const l = x - 75 * s, r = x + 75 * s, t = y - 165 * s, out = (X, Y) => Math.hypot(Math.max(l - X, 0, X - r), Math.max(t - Y, 0, Y - y)); return l > 3 && r < w - 3 && P0.every(p => { const k = p[2]; return out(p[0] + 40 * k, p[1] - 95 * k) > 52 * k && !(p[0] + 9 > l && p[0] - 9 < r && p[1] + 3 > t && p[1] - 150 * k < y); }) && sec.every(q => out(q[0], q[1]) > q[2]); }, li = [];
+    for (let s = o.max || 1.1; s > .79; s -= .05) for (let y = o.y0 || 604; y <= (o.y1 || 748); y += 6) for (let x = w * .085; x <= w * .915; x += w < 1000 ? 4 : 9) { if (!clear(x, y, s)) continue; const m = o.ok(x, y, s); if (m > 0) li.push([x, y, +s.toFixed(2), m + s]); }
+    li.sort((a, b) => b[3] - a[3]); const a = li[0]; if (!a) return []; const b = li.filter(q => Math.abs(q[0] - a[0]) > 85 * (a[2] + q[2])).sort((p, q) => q[3] + Math.min(.5, Math.abs(q[0] - a[0]) / w) - p[3] - Math.min(.5, Math.abs(p[0] - a[0]) / w))[0]; return [a, b].filter(Boolean).map(q => q.slice(0, 3));
+  };
   let Z = null;
   WORLD({
     id: 'dahy', name: 'дахи', air: 'fireflies', night: '#504eaa', glow: '#ffcf74',
+    get z() { return Z; }, set z(v) { Z = v; },
     paint(c, w, h, R) {
       c.lineCap = c.lineJoin = 'round'; const rr = (a, b) => a + R() * (b - a), pk = a => a[R() * a.length | 0], p = pk(PAL), wide = w > 1000, thin = w < 700, z = Z = { smoke: [], wash: [], vane: [], tails: [] }, left = R() < .5, F = pk(ROOFS), B = 566;
-      const ph = R() < .5 ? 0 : 2, dir = R() < .5 ? 1 : -1, posts = []; for (let i = 0; i < 8; i++) { const a = (i * dir + ph) * P / 2 + .35, y = 654 + 60 * Math.cos(a) + rr(-7, 7); posts.push([w * (.085 + .8 * i / 7) + (wide ? rr(-16, 16) : rr(-2, 2)), y, (.8 + (y - 590) / 150 * .3) * (thin ? .9 : 1)]); }
+      let posts, roofs; const free = (x, y, s) => posts.every(q => Math.abs(q[0] - x) > 92 * s + 12 || q[1] < y - 17 * s - 30) ? 1 + (y - 734) / 60 + (wide ? .4 * Math.min(1, Math.abs(x / w - .5) / .3) : 0) : 0;
+      for (let k = 0; k < 16; k++) { posts = []; const ph = w < 1000 ? R() * TAU : (R() * 4 | 0) * P / 2 + .35, st = w < 1000 ? (thin ? rr(.8, .92) : rr(.95, 1.1)) : (R() < .5 ? 1 : -1) * P / 2 * rr(.9, 1); for (let i = 0; i < 8; i++) { const y = 652 + 58 * Math.cos(ph + i * st) + rr(-7, 7); posts.push([w * (.085 + .8 * i / 7) + (wide ? rr(-16, 16) : rr(-2, 2)), y, (.8 + (y - 590) / 150 * .3) * (thin ? .9 : 1)]); } roofs = places(posts, w, [], { y0: 734, y1: 746, max: thin ? .95 : 1.05, ok: free }); if (roofs.length > (thin ? 0 : 1)) break; }
       const lamp = (x, y) => Math.min(...posts.map(q => Math.hypot(x - q[0] - 40 * q[2], y - q[1] + 95 * q[2]))), spot = (y, x0, x1) => { let b = [-1e9, 0]; for (let x = x0; x <= x1; x += 7) { const f = Math.min(lamp(x, y), 135) - Math.abs((x - x0) / (x1 - x0) - .5) * 14; if (f > b[0]) b = [f, x]; } return b[1]; };
       /* sky */
       c.fillStyle = lin(c, 0, 0, 0, 600, p.sky[0], [.4, p.sky[1]], [.76, p.sky[2]], p.sky[3]); c.fillRect(0, 0, w, h); const sx = w * (left ? rr(.6, .74) : rr(.26, .4)); soft(c, sx, 520, 380 + w * .1, p.sun, .9, .6); soft(c, sx, 530, 220, '#ffffff', .4, .55);
       for (let i = 0, n = 2 + w / 420; i < n; i++) { const x = (i + R()) / n * w, y = 140 + R() * 250, l = 130 + R() * 210, lo = y > 300; for (let k = 0; k < 4; k++) { const X = x + (R() - .5) * l, Y = y + k * 8 + (R() - .5) * 8, L = l * (.35 + R() * .6), t = 5 + R() * 7; flow(c, [[X - L, Y + 3], [X - L * .4, Y - t * .5], [X - L * .1, Y - t], [X + L * .3, Y - t * .7], [X + L, Y], [X + L * .3, Y + t * .4], [X - L * .4, Y + t * .5]]); fil(c, lin(c, X - L, 0, X + L, 0, al(p.sun, 0), [.5, al(lo ? '#fff0d0' : p.sky[2], lo ? .32 : .2)], al(p.sun, 0))); } }
       if (w > 0) { c.beginPath(); for (let i = 0; i < 7; i++) { const x = sx + rr(-160, 160), y = rr(345, 420), s = rr(4, 8); c.moveTo(x - s, y - s * .3); c.quadraticCurveTo(x - s * .3, y - s * .7, x, y); c.quadraticCurveTo(x + s * .3, y - s * .8, x + s, y - s * .4); } ink(c, al(p.v[2], .7), 1.7); }
-      return town(c, w, R, p, z, { rr, pk, wide, thin, left, F, B, posts, lamp, spot, sx });
+      return town(c, w, R, p, z, { rr, pk, wide, thin, left, F, B, posts, roofs, lamp, spot, sx });
     },
     live(c, w, h, t) {
       if (!Z) return; Z.smoke.forEach((s, j) => { for (let i = 0; i < 4; i++) { const f = (t * .16 + i / 4 + j * .13) % 1; c.globalAlpha = .34 * Math.sin(P * Math.min(1, f * 1.15)) * (1 - f * .4); c.beginPath(); c.arc(s[0] + Math.sin(f * 5 + j) * 7 + f * f * 32, s[1] - f * 66, (6 + f * 15) * s[2], 0, TAU); fil(c, '#fff4f0'); } }); c.globalAlpha = 1;
@@ -103,7 +111,7 @@
     return stage(c, w, R, p, z, { ...o, xs, y1, y2, gs, cs, rf, gd });
   };
   const stage = (c, w, R, p, z, o) => {
-    const { rr, pk, wide, thin, left, F, posts } = o, st = w * .8 / 7, U = [], cl = [], fr = x => Math.min(...posts.map(q => Math.min(Math.abs(x - q[0]), Math.abs(x - q[0] - 40 * q[2]) * .8))); let last = -1, hue = F[0];
+    const { rr, pk, wide, thin, left, F, posts, roofs } = o, st = w * .8 / 7, U = [], cl = [], fr = x => Math.min(...posts.map(q => Math.min(Math.abs(x - q[0]), Math.abs(x - q[0] - 40 * q[2]) * .8))); let last = -1, hue = F[0];
     posts.forEach((q, i) => { const low = q[1] > 668, ter = i !== last + 1 && R() < (low ? .72 : .22) && (i > 0 || R() < .5); if (ter) last = i; U.push({ i, q, ter, W: st * (thin ? 1.42 : 1.1) * rr(.95, 1.1), f: R() < .5 ? 1 : -1, r: (hue = F[(F.indexOf(hue) + 1 + (R() * 3 | 0)) % 4]), wl: pk(WALLS), sh: pk(SHUT) }); });
     U.push({ q: [-st * .35, rr(640, 690), .9], W: st * 1.15, f: 1, r: pk(F), wl: pk(WALLS), sh: pk(SHUT) }, { q: [w + st * .28, rr(640, 690), .9], W: st * 1.15, f: -1, r: pk(F), wl: pk(WALLS), sh: pk(SHUT) });
     /* between the roofs there is air, bluer below */
@@ -118,21 +126,33 @@
       if (u.i >= 0) cl.push([x0, x1, Y, f]);
       let best = [0, 0]; for (let v = .06; v < .95; v += .04) { const X1 = x0 + (x1 - x0) * v, e = fr(X1); if (e > best[0]) best = [e, X1]; } if (best[0] > (thin ? 17 : 30) && R() < .8) { chimney(c, best[1], Y + 9 * s, (thin ? 14 : 22) * s, (thin ? 22 : 36) * s, '#d08078', thin ? 1 : 2); if (z.smoke.length < 3 && R() < .7) z.smoke.push([best[1], Y - (thin ? 28 : 48) * s, 1]); else if (z.vane.length < 2 && wide) z.vane.push([best[1] + f * 34, Y - 2, .8]); }
     }
+    /* a balcony roof or two in front, empty but for flowers: somebody may want to stand there */
+    for (const [X, Y, s] of roofs) { const x0 = X - 92 * s, x1 = X + 92 * s, D = 17 * s, sh = pk(SHUT); soft(c, X, Y + 50, 150 * s, p.near, .5, .5); terrace(c, R, x0, x1, Y - 5, D, pk(WALLS), { sh, wall: 870 - Y }); for (const u of [-1, 1]) { pot(c, R, X + u * 80 * s, Y - 12 * s, rr(.75, .95) * s, R() * 5 | 0); if (R() < .6) pot(c, R, X + u * 84 * s, Y + 8 * s, rr(.6, .8) * s, R() * 5 | 0); } }
     /* laundry on two poles over a terrace */
     const COL = ['#fff4ea', '#8fd0d8', '#ff9cb0', '#ffd884', '#b8a4f0']; for (const [x0, x1, Y, X] of wet.slice(0, wide ? 2 : 1)) { const a = X - x0 > x1 - X - 40 ? [x0, X - 14] : [X + (wide ? 14 : 8), x1], y = Y - (thin ? 44 : 62), L = a[1] - a[0], n = Math.max(2, Math.min(4, L / (thin ? 19 : 33) | 0)); c.beginPath(); c.moveTo(a[0], Y + 4); c.lineTo(a[0], y - 4); c.moveTo(a[1], Y + 4); c.lineTo(a[1], y - 4); ink(c, '#6a4270', 3); c.beginPath(); c.moveTo(a[0], y); c.quadraticCurveTo((a[0] + a[1]) / 2, y + 14, a[1], y); ink(c, '#fff0e0', 1.5); for (let i = 0; i < n; i++) { const u = (i + .55) / (n + .1); z.wash.push({ x: a[0] + L * u, y: y + 28 * u * (1 - u), s: thin ? .52 : .84, k: R() * 4 | 0, c: COL[(i * 2 + (left ? 1 : 0)) % 5] }); } }
     /* the ridges are the cats' road: somebody is on the way */
-    if (!thin) { let b = [0]; for (const [x0, x1, Y] of cl) for (let X = x0 + 26; X < x1 - 26; X += 9) { const e = Math.min(fr(X), 60) + R() * 14 - (R() < .02 ? 0 : 0); if (e > b[0] && !z.smoke.some(q => Math.abs(q[0] - X) < 40) && !z.vane.some(q => Math.abs(q[0] - X) < 40)) b = [e, X, Y]; } if (b[0] > 34) catWalk(c, b[1], b[2] - 3, w > 1000 ? .95 : .7, R() < .5 ? 1 : -1, pk(CATS)); }
+    if (!thin) { let b = [0]; for (const [x0, x1, Y] of cl) for (let X = x0 + 26; X < x1 - 26; X += 9) { const e = Math.min(fr(X), 60) + R() * 14 - (R() < .02 ? 0 : 0); if (e > b[0] && !z.smoke.some(q => Math.abs(q[0] - X) < 40) && !z.vane.some(q => Math.abs(q[0] - X) < 72)) b = [e, X, Y]; } if (b[0] > 34) catWalk(c, b[1], b[2] - 3, w > 1000 ? .95 : .7, R() < .5 ? 1 : -1, pk(CATS)); }
     return near(c, w, R, p, z, o);
   };
-  /* roofs under our own window: large, dark and quiet */
+  /* the roof under our own window: large, dark and quiet, one family of colour, its planes joined by lead gutters */
   const near = (c, w, R, p, z, o) => {
-    const { rr, pk, wide, thin, left, F, posts, xs, y1, y2, gs, cs, rf, gd } = o, D = q => mix(q, p.deep, .5); c.fillStyle = lin(c, 0, 730, 0, 830, al(p.near, 0), al(p.near, .9)); c.fillRect(0, 730, w, 300);
-    const n = thin ? 2 : wide && w > 1800 ? 4 : 3, W = w / n; for (let i = n - 1; i >= 0; i--) { const j = left ? i : n - 1 - i, a = j * W - 40, b = a + W + 80, Y = rr(806, 838), lean = rr(-30, 30), cl = D(F[(j + 1) % 4]); slope(c, R, [a + 26, Y], [b - 26, Y + rr(-8, 8)], [b + lean + 30, 1040], [a + lean - 30, 1040], thin ? 25 : 30, cl, { sag: 7, odd: cl, calm: 1 }); }
-    c.fillStyle = lin(c, 0, 790, 0, 1000, al(p.deep, 0), al(p.deep, .55)); c.fillRect(0, 790, w, 220);
+    const { rr, pk, wide, thin, left, F, roofs, xs, y1, y2, gs, cs, rf, gd } = o, bs = mix(pk(F.filter(q => rgb(q)[0] < 216)), p.deep, .5), eave = 966; c.fillStyle = lin(c, 0, 730, 0, 830, al(p.near, 0), al(p.near, .9)); c.fillRect(0, 730, w, 300);
+    const n = thin ? 2 : wide && w > 1800 ? 4 : 3, W = w / n, S = Array.from({ length: n + 1 }, (_, i) => [i ? i < n ? i * W + rr(-.1, .1) * W : w + 50 : -50, 822 + (i % 2 ? 9 : -9) + rr(-4, 4), i && i < n ? rr(-26, 26) : 0]), tone = i => mix(bs, i % 2 ? '#fff0e0' : p.deep, i % 2 ? .07 : .1), lead = ['#cdd6f4', '#8a94c8', '#4e5594'].map(q => mix(mix(q, bs, .42), p.deep, .3));
+    for (let i = 0; i < n; i++) { const a = S[i], b = S[i + 1]; slope(c, R, [a[0], a[1]], [b[0], b[1]], [b[0] + b[2], eave + 6], [a[0] + a[2], eave + 6], thin ? 24 : 29, tone(i), { sag: 5, odd: tone(i + 1), calm: 1 }); }
+    c.fillStyle = mix(p.deep, '#0a0630', .2); c.fillRect(0, eave + 6, w, 40); c.fillStyle = lin(c, 0, 800, 0, 1000, al(p.deep, 0), al(p.deep, .5)); c.fillRect(0, 800, w, 200);
+    /* evening light grazes the upper rows */
+    c.save(); c.globalCompositeOperation = 'lighter'; c.fillStyle = lin(c, 0, 806, 0, 910, al('#ff9c8a', 0), [.24, al('#ff9c8a', .24)], [.55, al('#c070c0', .08)], al('#8060c0', 0)); c.fillRect(0, 806, w, 104); c.restore();
+    /* the valleys between the planes, then the long gutter under the eaves */
+    for (const [X, Y, l] of S.slice(1, -1)) { const b0 = thin ? 7 : 9, b1 = thin ? 11 : 15, y = Y - 9; path(c, [[X - b0 * 3, y + 8], [X + b0 * 3, y + 8], [X + l + b1 * 3, eave], [X + l - b1 * 3, eave]]); fil(c, lin(c, X - 40, 0, X + 40, 0, al(p.deep, 0), [.5, al(p.deep, .6)], al(p.deep, 0))); path(c, [[X - b0, y], [X + b0, y], [X + l + b1, eave], [X + l - b1, eave]]); fil(c, lin(c, X - b1, 0, X + b1, 0, lead[0], [.42, lead[2]], [.6, lead[2]], lead[1])); path(c, [[X - b0, y], [X + l - b1, eave]], 0); ink(c, al(lead[0], .8), 1.8); path(c, [[X - b0 - 3, y + 4], [X - b0 * .4, y - 7], [X + b0 * .5, y - 7], [X + b0 + 3, y + 4], [X, y + 9]]); fil(c, lead[1]); }
+    c.fillStyle = lin(c, 0, eave - 4, 0, eave + 15, lead[0], [.3, lead[1]], lead[2]); c.fillRect(0, eave - 4, w, 18); c.beginPath(); for (let X = rr(20, 80); X < w; X += thin ? 105 : 150) c.rect(X, eave - 7, 6, 23); fil(c, lead[2]); c.fillStyle = al(lead[0], .8); c.fillRect(0, eave - 5, w, 2);
+    /* a skylight: somebody is still up */
+    { const X = left ? w * (thin ? .13 : .075) : w * (1 - (thin ? .13 : .075)), a = thin ? 26 : 40, y0 = thin ? 868 : 858, y1 = y0 + (thin ? 52 : 74), t = [[X - a * .9, y0], [X + a * .9, y0], [X + a * 1.08, y1], [X - a * 1.08, y1]], fr = mix('#6a4270', p.deep, .35); soft(c, X, (y0 + y1) / 2, a * 2.6, '#ffc060', .34, .8); path(c, t.map(q => [q[0] + 5, q[1] + 6])); fil(c, al(p.deep, .55)); path(c, t); fil(c, lin(c, X - a, y0, X + a, y1, '#ffe6a4', [.55, '#f0a860'], '#c87468')); path(c, [[X - a * .5, y0], [X - a * .1, y0], [X - a * .62, y1], [X - a * 1.04, y1]]); fil(c, 'rgba(255,255,255,.2)'); c.beginPath(); c.moveTo(X, y0); c.lineTo(X, y1); c.moveTo(X - a * .98, (y0 + y1) / 2 - 3); c.lineTo(X + a * .98, (y0 + y1) / 2 - 3); ink(c, fr, thin ? 3 : 4); path(c, t); ink(c, fr, thin ? 6 : 9); path(c, t); ink(c, mix('#e8b4a0', p.deep, .35), thin ? 2 : 3); }
+    /* our own chimney at the edge */
+    { const a = thin ? 46 : 84, X = left ? w - (thin ? 9 : 26) : thin ? 9 : 26, H = thin ? 74 : 96, k = a / 34; c.save(); c.translate(X, 878); c.scale(k, k); chimney(c, 0, 0, 34, H / k, mix('#c87078', p.deep, .34), 2); c.restore(); }
     const s = left ? -1 : 1, ex = s < 0 ? 0 : w, k = thin ? .9 : 1.35, cc = pk(CATS), X = ex - s * (thin ? 62 : 128), Y = 812; catSit(c, X, Y, k, -s, mix(cc, p.deep, .22)); z.tails.push([X, Y, k, -s, mix(cc, p.deep, .3)]);
     /* a window box in the other corner */
     const e2 = s < 0 ? w : 0, L = thin ? 150 : 270; for (let i = 0; i < 5; i++) { const x = e2 + s * (i + .4) * L / 5; pot(c, R, x, 994 + i * 5, (thin ? 1.9 : 2.7) * rr(.85, 1.15), i + (left ? 1 : 3)); } c.fillStyle = lin(c, 0, 880, 0, 1000, al(p.deep, 0), al(p.deep, .5)); c.fillRect(0, 880, w, 120);
-    return { posts, moon: [w * (o.sx > w / 2 ? rr(.09, .15) : rr(.85, .91)), rr(115, 155), thin ? 50 : 62], secrets: [{ id: 'dahy1', x: xs[0], y: y1, k: gs, ms: 3200, idle: (g, t) => attic(g, 0, t, gd), act: (g, q) => attic(g, q, 1.2, gd) }, { id: 'dahy2', x: xs[1], y: y2, k: cs, ms: 3000, idle: (g, t) => sweep(g, 0, t), act: (g, q) => sweep(g, q, 1.2) }] };
+    return { posts: o.posts, pals: roofs, moon: [w * (o.sx > w / 2 ? rr(.09, .15) : rr(.85, .91)), rr(115, 155), thin ? 50 : 62], secrets: [{ id: 'dahy1', x: xs[0], y: y1, k: gs, ms: 3200, idle: (g, t) => attic(g, 0, t, gd), act: (g, q) => attic(g, q, 1.2, gd) }, { id: 'dahy2', x: xs[1], y: y2, k: cs, ms: 3000, idle: (g, t) => sweep(g, 0, t), act: (g, q) => sweep(g, q, 1.2) }] };
   };
   const ez = (q, a, b) => { const t = Math.max(0, Math.min(1, (q - a) / (b - a))); return t * t * (3 - 2 * t); };
   /* the round attic window. The shutters open, an owl in a nightcap looks out, hoots and goes back to bed */

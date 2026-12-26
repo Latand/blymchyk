@@ -22,13 +22,21 @@ const hill = (w, f, bot = 1010, st = 9) => { const p = []; for (let x = -20; x <
 /* eight places along a path: one long bend on a wide sheet, there and back on a narrow one */
 const way = (w, R) => {
   const P = [], j = a => (R() - .5) * a, size = y => .72 + (y - 565) / 180 * .4; let mid;
-  if (w < 1000) { const fl = R() < .5; [[.085, 734], [.285, 722], [.485, 735], [.685, 720], [.85, 588], [.635, 574], [.415, 584], [.2, 570]].forEach(([u, y]) => { const Y = y + j(10), s = size(Y), x = u * w + j(8); P.push([fl ? w - x - 62 * s + 20 : x, Y, s]); });
+  if (w < 1000) { const fl = R() < .5; [[.095, 734], [.27, 723], [.44, 735], [.61, 722], [.85, 588], [.635, 574], [.415, 584], [.2, 570]].forEach(([u, y]) => { const Y = y + j(10), s = size(Y), x = u * w + j(8); P.push([fl ? w - x - 75 * s + 20 : x, Y, s]); });
     const o = P.map(p => [p[0], p[1] + 15 * p[2], 17 * p[2]]), e = fl ? -1 : 1, X = u => fl ? w - u * w : u * w; mid = [[X(-.12), 768, 20], ...o.slice(0, 4), [X(.8), 716, 18], [X(.93), 672, 16], [X(1.02), 632, 14], [X(.97), 606, 13], ...o.slice(4), [X(.06), 566, 9], [X(-.1), 556, 8]]; return { P, mid, fl }; }
   const ph = R() * T, fr = .92 + R() * .3; for (let i = 0; i < 8; i++) { const y = 652 + 76 * Math.sin(ph + i * fr) + j(14), Y = cl(y, 568, 738); P.push([w * (.085 + .8 * i / 7) + j(w * .02), Y, size(Y)]); }
   const e = (i, x) => { const y = cl(652 + 76 * Math.sin(ph + i * fr), 568, 738); return [x, y + 15, 17 * size(y)]; }; mid = [e(-1.6, -w * .1), e(-.6, w * .01), ...P.map(p => [p[0], p[1] + 15 * p[2], 17 * p[2]]), e(7.8, w * .985), e(8.8, w * 1.1)]; return { P, mid, fl: R() < .5 };
 };
 const lampFar = (P, x, y) => Math.min(...P.map(p => Math.hypot(x - p[0] - 40 * p[2], y - p[1] + 90 * p[2])));      // to the nearest lantern
 const footFar = (P, x, y) => Math.min(...P.map(p => Math.hypot(x - p[0], (y - p[1]) * 1.6)));
+/* where a friend may stand: feet at x, y on sound ground, the body clear of lanterns, poles and secrets. o.ok(x, y, s) returns a merit, 0 where there is no ground */
+const places = (P0, w, sec, o) => {
+  const clear = (x, y, s) => { const l = x - 75 * s, r = x + 75 * s, t = y - 165 * s, out = (X, Y) => Math.hypot(Math.max(l - X, 0, X - r), Math.max(t - Y, 0, Y - y)); return l > 3 && r < w - 3 && P0.every(p => { const k = p[2]; return out(p[0] + 40 * k, p[1] - 95 * k) > 52 * k && !(p[0] + 9 > l && p[0] - 9 < r && p[1] + 3 > t && p[1] - 150 * k < y); }) && sec.every(q => out(q[0], q[1]) > q[2]); }, li = [];
+  for (let s = o.max || 1.1; s > .79; s -= .05) for (let y = o.y0 || 604; y <= (o.y1 || 748); y += 6) for (let x = w * .085; x <= w * .915; x += w < 1000 ? 4 : 9) { if (!clear(x, y, s)) continue; const m = o.ok(x, y, s); if (m > 0) li.push([x, y, +s.toFixed(2), m + s]); }
+  li.sort((a, b) => b[3] - a[3]); const a = li[0]; if (!a) return []; const b = li.filter(q => Math.abs(q[0] - a[0]) > 85 * (a[2] + q[2])).sort((p, q) => q[3] + 1.6 * Math.min(.55, Math.abs(q[0] - a[0]) / w) - p[3] - 1.6 * Math.min(.55, Math.abs(p[0] - a[0]) / w))[0]; return [a, b].filter(Boolean).map(q => q.slice(0, 3));
+};
+/* the same on open ground: near the path, in the right perspective, off(x, y) is the distance from the path, below -90 no ground */
+const stand = (P, w, sec, off) => places(P, w, sec, { ok: (x, y, s) => { const d = off(x, y); return d < -90 ? 0 : 3 - Math.abs(s - .8 - (y - 604) / 144 * .3) * 6 - Math.min(1.4, Math.abs(d - 4) / 60) + (y - 604) / 400; } });
 /* does a pole or its lantern cross this box? */
 const crossed = (P, x0, y0, x1, y1) => P.some(p => { const s = p[2]; return p[0] + 72 * s > x0 && p[0] - 10 * s < x1 && p[1] - 150 * s < y1 && p[1] - (p[0] + 8 * s > x0 ? 0 : 58 * s) > y0; });
 /* The sea floor: rock arches, gardens of coral, houses in shells, a little boat that came to rest here. */
@@ -126,6 +134,7 @@ const conch = (c, x, y, r, a, K) => { c.save(); c.translate(x, y); c.rotate(a * 
 const fishes = (c, P, k) => { for (const [x, y, s] of P) { c.moveTo(x + k * s, y); c.quadraticCurveTo(x + k * s * .2, y - s * .55, x - k * s * .6, y); c.lineTo(x - k * s * 1.15, y - s * .4); c.lineTo(x - k * s, y); c.lineTo(x - k * s * 1.15, y + s * .4); c.lineTo(x - k * s * .6, y); c.quadraticCurveTo(x + k * s * .2, y + s * .55, x + k * s, y); } };
 
 WORLD({ id: 'more', name: 'море', air: 'bubbles', night: '#4446b0', glow: '#ffdf8a',
+  get z() { return Z; }, set z(v) { Z = v; },
   paint(c, w, h, R) {
     const V = SEA[Math.floor(R() * 3)], CS = [...CO].map(q => [R(), q]).sort((a, b) => a[0] - b[0]).map(q => q[1]).slice(0, 4), Q = (a, b) => a + (b - a) * R(), pick = a => a[Math.floor(R() * a.length)], { P, mid, fl } = way(w, R), wide = w >= 1000, k = fl ? -1 : 1, X = u => fl ? w - u * w : u * w;
     c.lineJoin = c.lineCap = 'round'; const sx = wide ? X(Q(.5, .6)) : w * .5;
@@ -191,8 +200,8 @@ WORLD({ id: 'more', name: 'море', air: 'bubbles', night: '#4446b0', glow: '#
     back.sort((a, b) => a[0] - b[0]).forEach(q => q[1]());
 
     // things on the sand
-    const spot = (n, y0, y1, r, m) => { let b = null, s0 = -1e9; for (let i = 0; i < n; i++) { const x = Q(Math.max(w * .06, r), w - Math.max(w * .06, r)), y = Q(y0, y1), s = Math.min(lampX(x, y - 20) - m, 50) + Math.min(footFar(P, x, y) - r, 30) + Math.min(offP(x, y) - 4, 12) * (wide ? 2.5 : .4) - (crossed(P, x - r - 4, y - 64, x + r + 4, y + 6) ? 160 : 0); if (s > s0) { s0 = s; b = [x, y]; } } return b; };
-    const [mx, my] = spot(500, wide ? 640 : 690, 736, 54, 100), used = [[mx, my, 92]], room = (x, y, r) => offP(x, y) > r * .3 && footFar(P, x, y) > r + 14 && used.every(u => Math.hypot(x - u[0], (y - u[1]) * 1.7) > r + u[2]), things = [[my, () => { clamBack(c, mx, my, .62); c.save(); c.translate(mx, my); c.scale(.62, .62); clam(c, 0, 0, 1); c.restore(); }]];
+    const spot = (n, y0, y1, r, m) => { let b = null, s0 = -1e9; for (let i = 0; i < n; i++) { const x = Q(Math.max(w * .06, r), w - Math.max(w * .06, r)), y = Q(y0, y1), s = Math.min(lampX(x, y - 20) - m, 50) + Math.min(footFar(P, x, y) - r, 30) + Math.min(offP(x, y) - 4, 12) * (wide ? 2.5 : .4) - (crossed(P, x - r - 4, y - 64, x + r + 4, y + 6) ? 160 : 0) - (wide && pals.some(q => Math.abs(x - q[0]) < 75 * q[2] + r && y > q[1] - 165 * q[2] && y - r * 1.3 < q[1]) ? 200 : 0); if (s > s0) { s0 = s; b = [x, y]; } } return b; };
+    const nook = [X(48 / w), 543], ck = wide ? .62 : .54, pals = stand(P, w, wide ? [] : [[nook[0], nook[1] - 24, 52]], offP), [mx, my] = wide ? spot(500, 640, 736, 54, 100) : nook, used = [[mx, my, 92], ...pals.flatMap(q => [30, -14, -70].map(d => [q[0], q[1] + d * q[2], 74 * q[2]]))], room = (x, y, r) => offP(x, y) > r * .3 && footFar(P, x, y) > r + 14 && used.every(u => Math.hypot(x - u[0], (y - u[1]) * 1.7) > r + u[2]), things = [[my, () => { clamBack(c, mx, my, ck); c.save(); c.translate(mx, my); c.scale(ck, ck); clam(c, 0, 0, 1); c.restore(); }]];
     const place = (n, r, y0, y1, far, fn) => { for (let i = 0; i < n; i++) for (let j = 0; j < 40; j++) { const x = Q(r, w - r), y = Q(y0, y1); if (room(x, y, r) && (!far || lampX(x, y - 30) > far)) { used.push([x, y, r + 4]); const s = (y - 380) / 330; things.push([y, fn(x, y, s)]); break; } } };
     place(wide ? Math.round(w / 400) : 1, wide ? 50 : 36, wide ? 580 : 640, wide ? 700 : 690, wide ? 66 : 50, (x, y, s) => { const K = pick(CS), q = R() < .5, z = (wide ? .5 : .4) * s; return () => { c.save(); c.translate(x, y); c.scale(z, z); shellHouse(c, K, R, q); c.restore(); }; });
     let one = R() < .5; if (wide) place(2, 36, 590, 740, 60, (x, y, s) => { one = !one; const q = one, K = pick(CS); return () => { c.save(); c.translate(x, y); c.scale(s * .52, s * .52); (q ? chest : amphora)(c, K, R); c.restore(); }; });
@@ -208,7 +217,7 @@ WORLD({ id: 'more', name: 'море', air: 'bubbles', night: '#4446b0', glow: '#
     for (let i = 0; i < w / 330; i++) scallop(c, Q(20, w - 20), Q(958, 990), Q(9, 14), Q(-.7, .7), pick(CS).map(v => mix(v, V.g[3], .25)));
 
     const o = oct(bx); Z = { w, c: V, f: [...Array(7)].map((_, i) => [R(), Q(-26, 26), Q(8, 12), Q(-34, 34)]), y: Q(316, 340), k, v: [ax, gt(ax)] };
-    return { posts: P, moon: null, secrets: [{ id: 'more1', x: mx, y: my, k: .62, ms: 3200, idle: hint, act: (c, q) => clam(c, q, 0, bump(q, 0, 1, .06)) }, { id: 'more2', x: o[0], y: o[1], k: .5 * bs / .8, ms: 3000, idle: (c, t) => octo(c, 0, t), act: (c, q) => octo(c, q, 0, bump(q, 0, 1, .05)) }] };
+    return { posts: P, pals, moon: null, secrets: [{ id: 'more1', x: mx, y: my, k: ck, ms: 3200, idle: hint, act: (c, q) => clam(c, q, 0, bump(q, 0, 1, .06)) }, { id: 'more2', x: o[0], y: o[1], k: .5 * bs / .8, ms: 3000, idle: (c, t) => octo(c, 0, t), act: (c, q) => octo(c, q, 0, bump(q, 0, 1, .05)) }] };
   },
   live(c, w, h, t) {
     if (!Z.f) return; const u = (t * .016 + .3) % 1.3 - .15, X = (Z.k > 0 ? u : 1 - u) * w, P = Z.f.map(q => [X + q[3] * 1.4 + Math.sin(t * 1.3 + q[0] * 9) * 5, Z.y + q[1] + Math.sin(t * .9 + q[0] * 7) * 4, q[2]]);

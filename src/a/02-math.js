@@ -56,7 +56,7 @@ const Sums = (() => {
     const e = [], tens = ans >= 12 || a >= 20;
     if (o === P) {
       const carry = a % 10 + b % 10 >= 10;
-      if (a > 9 || b > 9) e.push([ans - 10, carry ? 6 : 2.5], [ans + 10, 3], [swap(ans), 1.5]);
+      if (a > 9 || b > 9) e.push([ans - 10, carry ? 6 : 2.5, carry], [ans + 10, 3], [swap(ans), 1.5]);   // third: the mistake of this kind of example, must be there
       if (carry) e.push([ans + 1, 3], [ans - 1, 3]); else e.push([ans + 1, 2], [ans - 1, 2]);
       e.push([Math.abs(a - b), 1.2]);                                            // took away instead
       if (a > 9 && b < 10 && a % 10) e.push([a + b * 10, 2]);                    // the ones went to the tens
@@ -65,8 +65,8 @@ const Sums = (() => {
     } else if (o === N) {
       const borrow = a % 10 < b % 10;
       e.push([ans + 1, 3], [ans - 1, 3], [a + b, 1.5]);
-      if (tens) e.push([ans + 10, borrow ? 6 : 2.5], [ans - 10, 2.5], [swap(ans), 1]);
-      if (borrow && a > 9) e.push([(Math.floor(a / 10) - Math.floor(b / 10)) * 10 + b % 10 - a % 10, 5]);  // 72 − 38 = 46
+      if (tens) e.push([ans + 10, borrow ? 6 : 2.5, borrow], [ans - 10, 2.5], [swap(ans), 1]);
+      if (borrow && a > 9) e.push([(Math.floor(a / 10) - Math.floor(b / 10)) * 10 + b % 10 - a % 10, 5, b > 9]);  // 72 − 38 = 46
       if (b < 10 && a > 9) e.push([a - b * 10, 1.5]);
       if (b > 9 && b % 10 === 0 && a % 10) e.push([a - b / 10, 2.5]);
       e.push([b, .6]);
@@ -81,10 +81,12 @@ const Sums = (() => {
 
   function options(R, st, q) {
     const { ans, errs, cap, unit, low } = q;
+    const must = q.must && R() < .92 ? errs.filter(e => e[2] && e[0] >= low && e[0] <= cap && e[0] !== ans && e[0] % unit === 0).map(e => e[0]) : [];
+    const below = must.some(v => v < ans), above = must.some(v => v > ans);
     const down = Math.floor((ans - low) / unit), up = Math.floor((cap - ans) / unit);
     const n = st && st.k || [0, 0, 0, 0], least = Math.min(...n);
     // how many wrong answers are smaller than the right one: kept even, so its place by size tells nothing
-    const k = Math.max(0, weigh(R, [0, 1, 2, 3], j => j <= down && 3 - j <= up ? Math.exp(-1.6 * (n[j] - least)) : 0));
+    const k = Math.max(0, weigh(R, [0, 1, 2, 3], j => j <= down && 3 - j <= up && (!must.length || below && j > 0 || above && j < 3) ? Math.exp(-1.6 * (n[j] - least)) : 0));
     const side = sign => {
       const m = new Map();
       const add = (v, w) => {
@@ -94,21 +96,27 @@ const Sums = (() => {
         m.set(v, Math.max(m.get(v) || 0, w));
       };
       errs.forEach(([v, w]) => add(v, w));
+      if (ans > 20 && unit === 1) errs.forEach(([v, w]) => { if (w >= 2.5) [-10, -1, 1, 10].forEach(d => { if (v + d !== ans && !m.has(v + d)) add(v + d, .7); }); });   // a slip on top of a slip
       [[1, .5], [2, .5], [10, unit > 1 || ans < 12 ? 0 : .5], [3, .12], [11, ans < 25 ? 0 : .2], [9, ans < 25 ? 0 : .2]].forEach(([d, w]) => w && add(ans + sign * d * unit, w));
       for (let d = 4; d < 9 && m.size < 3; d++) add(ans + sign * d * unit, .01);
       return [...m];
     };
     const lo = side(-1), hi = side(1);
     let best = null, bad = 99;
-    const shy = R() < .55;                                                       // now and then the commonest last digit is a wrong one
-    for (let t = 0; t < 8 && bad > 0; t++) {
+    const calm = R() < .8, shy = R() < .55;                                                       // now and then the commonest last digit is a wrong one
+    const near = (v, all, d) => all.includes(v - d) || all.includes(v + d);
+    for (let t = 0; t < 14 && bad > 0; t++) {
       const set = [];
       for (const [list, need] of [[lo, k], [hi, 3 - k]]) {
         const l = list.slice();
-        for (let j = 0; j < need && l.length; j++) { const x = weigh(R, l, z => z[1]); set.push(l[x][0]); l.splice(x, 1); }
+        const m = l.filter(z => must.includes(z[0]) && !set.some(v => must.includes(v)));
+        let j = 0;
+        if (need && m.length) { const z = m[Math.max(0, weigh(R, m, y => y[1]))]; set.push(z[0]); l.splice(l.indexOf(z), 1); j = 1; }
+        for (; j < need && l.length; j++) { const x = weigh(R, l, z => z[1]); set.push(l[x][0]); l.splice(x, 1); }
       }
       // the right answer must not be the only one of its kind
       let p = set.length < 3 ? 20 : 0;
+      if (must.length && !set.some(v => must.includes(v))) p += 6;
       const alone = f => set.every(v => f(v) !== f(ans));
       if (unit === 1) {
         if (alone(v => v % 10 === 0)) p += 3;
@@ -117,6 +125,10 @@ const Sums = (() => {
         if (mine > 1 || shy && ans > 11 && mine && !set.some(v => v % 10 !== ans % 10 && like(v) > 1)) p += .8;
       }
       if (alone(v => v > 9) && ans !== 10) p += 2;
+      if (ans > 20 && unit === 1) {                                              // the one with most neighbours 1 and 10 away must not be the right one too often
+        const all = set.concat(ans), ties = v => near(v, all, 1) + near(v, all, 10), mine = ties(ans);
+        if (calm && mine && set.every(v => ties(v) < mine)) p += .9;
+      }
       if (p < bad) { bad = p; best = set; }
     }
     const opts = mix(R, [ans, ...best]);
@@ -136,7 +148,8 @@ const Sums = (() => {
       ex.good = [v[0] < v[1] ? 0 : v[0] === v[1] ? 1 : 2];
       ex.full = [ex.show[0], ex.opts[ex.good[0]], ex.show[2]];
       ex.key = ex.show.join('').replace(/ /g, '');
-      ex.help = { t: 'cmp', a: v[0], b: v[1] };
+      const part = e => e.length > 1 ? { a: e[0], o: e[1], b: e[2] } : null;
+      ex.help = { t: 'cmp', a: v[0], b: v[1], l: part(q.l), r: part(q.r) };
       return { ex, rank, ans: -1 };
     }
     if (q.k === 'pair') {
@@ -156,7 +169,7 @@ const Sums = (() => {
       if (o === N) low = 0;
       ex.show = ['' + a, o, '' + b, '=', '?'];
       ex.key = a + o + b;
-      ex.help = o === P ? { t: 'add', a, b } : o === N ? { t: 'sub', a, b } : o === T ? { t: 'mul', rows: a, cols: b } : { t: 'div', total: a, by: b };
+      ex.help = o === P ? { t: 'add', a, b } : o === N ? { t: 'sub', a, b } : o === T ? { t: 'mul', rows: b, cols: a } : { t: 'div', total: a, by: b };
     } else if (q.k === 'gap') {
       const { a, o, b, hole } = q, c = calc(a, o, b);
       ans = hole ? b : a;
@@ -193,9 +206,10 @@ const Sums = (() => {
       ex.key = ex.show.join('');
       ex.show.push('=', '?');
       ex.help = same ? { t: 'mul', rows: q.rest.length / 2 + 1, cols: q.a } : o === P ? { t: 'add', a: prev, b } : { t: 'sub', a: prev, b };
+      if (!same) ex.help.first = { a: q.a, o: q.rest[0], b: q.rest[1] };          // what is done before
     }
     if (cap > 100 && ans < 88) cap = 100;
-    const o = options(R, st, { ans, errs, cap, unit: step.ten ? 10 : 1, low: step.ten && low ? 10 : low });
+    const o = options(R, st, { ans, errs, must: q.k === 'sum', cap, unit: step.ten ? 10 : 1, low: step.ten && low ? 10 : low });
     ex.opts = o.opts;
     ex.good = o.good;
     ex.full = ex.show.map(t => t === '?' ? '' + ans : t);
@@ -284,10 +298,6 @@ const Sums = (() => {
     const t = tens(R, 2, 9), u = I(R, 1, 8), b = I(R, 1, 9 - u);
     return R() < .5 ? (R() < .85 ? sum(t + u, P, b) : sum(b, P, t + u)) : sum(t + u + b, N, b);
   }, { pre: 'd20-one' });
-  add('d100', 'tenpair', 'pair', 10, R => { const t = R() < .55 ? 100 : tens(R, 7, 9); return pair(R, t, tens(R, 1, t / 10 - 1), () => [10, 20, 30, 40, 50, 60, 70, 80, 90]); }, { w: .7, pre: 'd100-tens' });
-  add('d100', 'full', 'sum', 8, R => { const t = tens(R, 2, 9), u = I(R, 1, 9); return coin(R) ? sum(t + u, P, 10 - u) : sum(t + 10, N, u); }, { pre: 'd20-full' });
-  add('d100', 'over', 'sum', 11, R => { const t = tens(R, 1, 8), u = I(R, 2, 9), b = I(R, 11 - u, 9); return b > 1 && t + u > 14 ? (R() < .85 ? sum(t + u, P, b) : sum(b, P, t + u)) : null; }, { pre: 'd20-over' });
-  add('d100', 'under', 'sum', 12, R => { const t = tens(R, 2, 9), u = I(R, 1, 8), b = I(R, u + 1, 9); return sum(t + u, N, b); }, { pre: 'd20-back' });
   add('d100', 'more', 'sum', 10, R => {
     const u = I(R, 1, 9), x = tens(R, 1, 8) + u, y = tens(R, 1, 8);
     if (x + y > 99) return null;
@@ -297,7 +307,9 @@ const Sums = (() => {
     const u = I(R, 1, 8), v = I(R, 1, 9 - u), a = tens(R, 1, 8) + u, b = tens(R, 1, 8) + v;
     if (a + b > 99) return null;
     return coin(R) ? sum(a, P, b) : sum(a + b, N, b);
-  }, { pre: 'd100-more' });
+  }, { pre: 'd100-one' });
+  add('d100', 'tenpair', 'pair', 10, R => { const t = R() < .55 ? 100 : tens(R, 7, 9); return pair(R, t, tens(R, 1, t / 10 - 1), () => [10, 20, 30, 40, 50, 60, 70, 80, 90]); }, { w: .7, pre: 'd100-tens' });
+  add('d100', 'full', 'sum', 8, R => { const t = tens(R, 2, 9), u = I(R, 1, 9); return coin(R) ? sum(t + u, P, 10 - u) : sum(t + 10, N, u); }, { pre: 'd20-full' });
   add('d100', 'gap', 'gap', 12, R => {
     const t = tens(R, 2, 8), u = I(R, 1, 8), b = I(R, 1, 9 - u), f = R(), g = R();
     if (f < .3) return g < .5 ? gap(1, t + u, P, b) : g < .7 ? gap(0, t + u, P, b) : gap(1, t + u + b, N, b);          // 43 + ? = 48
@@ -305,6 +317,12 @@ const Sums = (() => {
     if (f < .75) { const x = tens(R, 1, 7); return t + x <= 100 ? (g < .6 ? gap(1, t, P, x) : gap(1, t + x, N, x)) : null; }   // 30 + ? = 80
     const x = tens(R, 1, 7); return t + u + x < 100 ? (g < .6 ? gap(1, t + u, P, x) : gap(1, t + u + x, N, x)) : null;        // 43 + ? = 63
   }, { pre: 'd100-full' });
+  add('d100', 'via', 'chain', 13, R => {                                         // 47 + 3 + 5 and 52 − 2 − 5: the way through a whole ten
+    const t = tens(R, 2, 8), u = I(R, 1, 9), c = I(R, 2, 9);
+    return R() < .55 ? chain(t + u, P, 10 - u, P, c) : chain(t + u, N, u, N, c);
+  }, { w: .8, pre: 'd100-full' });
+  add('d100', 'over', 'sum', 11, R => { const t = tens(R, 1, 8), u = I(R, 2, 9), b = I(R, 11 - u, 9); return b > 1 && t + u > 14 ? (R() < .85 ? sum(t + u, P, b) : sum(b, P, t + u)) : null; }, { pre: 'd100-via' });
+  add('d100', 'under', 'sum', 12, R => { const t = tens(R, 2, 9), u = I(R, 1, 8), b = I(R, u + 1, 9); return sum(t + u, N, b); }, { pre: 'd100-via' });
   add('d100', 'cmp', 'cmp', 13, R => {
     const t = tens(R, 2, 8), u = I(R, 1, 9), b = I(R, 2, 9), x = tens(R, 1, 6), f = R();
     return versus(R, f < .3 ? [t + u, P, b] : f < .6 ? [t + u, N, b] : f < .8 ? [t + u, P, x] : [t, P, x], 100, 10);
@@ -363,22 +381,33 @@ const Sums = (() => {
   ladder('d10', []);
   ladder('d20', ids('d10', 'add5', 'step', 'add', 'ten'));
   ladder('d100', ids('d20', 'teen', 'one', 'full', 'double'));
+  { const l = LADDER.d100.list; l.splice(l.indexOf(STEP['d100-over']), 0, STEP['d20-over']); l.splice(l.indexOf(STEP['d100-under']), 0, STEP['d20-back']); }          // 8 + 7 just before 48 + 7, 15 − 8 before 45 − 8
+  const CORE = ids('d100', 'over', 'under', 'two', 'carry', 'borrow');             // d100 is not finished without these
   ladder('mul', ids('d20', 'double'));
   ladder('dil', ids('mul', '2', '10', '5'));
   const hard = { d10: [0, 3], d20: [2, 4], d100: [4.5, 5.5], mul: [5, 5], dil: [6, 4.6] }, level = {};
   Object.keys(LIST).forEach(lv => LIST[lv].forEach((s, i, l) => { level[s.id] = hard[lv][0] + hard[lv][1] * i / l.length; }));
   LADDER.mix = { list: Object.values(STEP).sort((a, b) => level[a.id] - level[b.id]), from: 0 };
   Object.values(LADDER).forEach(l => { l.at = {}; l.list.forEach((s, i) => { l.at[s.id] = i; }); });
+  // places on the ladders of the first published version, to read what it saved
+  const OLD = {};
+  { const names = 'tens ones look one tenpair full over under more two gap cmp carry borrow pair hundred gap2 chain'.split(' '), lvl = Object.assign({}, level);
+    OLD.d100 = ids('d20', 'teen', 'one', 'full', 'double').concat(ids('d100', ...names));
+    names.forEach((n, i) => { lvl['d100-' + n] = hard.d100[0] + hard.d100[1] * i / names.length; });
+    const list = []; ['d10', 'd20', 'd100', 'mul', 'dil'].forEach(lv => (lv === 'd100' ? ids('d100', ...names) : LIST[lv]).forEach(x => list.push(x)));
+    OLD.mix = list.sort((a, b) => lvl[a.id] - lvl[b.id]); }
+  function moved(lv, x) { const o = OLD[lv]; if (!o) return x; const i = Math.min(o.length - 1, Math.floor(num(x, 0, 999, 0))); return LADDER[lv].at[o[i].id] + (x - i > 0 && x - i < 1 ? x - i : 0); }
   const FAIR = [...ids('d20', 'one', 'full', 'double', 'nine', 'over', 'back', 'gap', 'look'), ...ids('d100', 'tens', 'ones', 'look', 'one', 'tenpair', 'full', 'over', 'more'), ...ids('mul', '2', '10', '5'), ...ids('dil', '2', '10', '5')];
   const NAMES = { d10: 'до 10', d20: 'до 20', d100: 'до 100', mul: 'множення', dil: 'ділення', mix: 'усе разом' };
   const LEVELS = Object.keys(NAMES).map(id => ({ id, name: NAMES[id], steps: id === 'mix' ? LADDER.mix.list : LIST[id] }));
   const known = lv => LADDER[lv] ? lv : 'd100';
 
   // ---------- the saved state ----------
-  // n examples answered | s step: [skill 0..1, asked, right] | l level: [place on the ladder, answered, share right lately, best part] | r last keys
+  // m facts missed (plain sums to 20 and the tables), asked again just as they were: [step, a, sign, b, round when due, right since] | t rounds begun
+  // n examples answered | s step: [skill 0..1, asked, right, right without help] | l level: [place on the ladder, answered, share right lately, best part] | r last keys
   // q what comes back: [step, sign, due, 1 mistake / 2 smaller brick] | c this round (steps, keys, answers; b 1: the last one was a mistake come back, 2: a smaller brick) | k places by size | f wrong in a row | g right in a row
-  const round = lv => ({ l: lv, s: [], k: [], a: [], b: 0 });
-  const fresh = () => ({ v: 1, n: 0, s: {}, l: {}, r: [], q: [], c: round('d100'), k: [0, 0, 0, 0], f: 0, g: 0 });
+  const round = lv => ({ l: lv, s: [], k: [], a: [], b: 0, o: 0, f: 0 });
+  const fresh = () => ({ v: 2, n: 0, t: 0, s: {}, l: {}, r: [], q: [], m: [], c: round('d100'), k: [0, 0, 0, 0], f: 0, g: 0 });
   const num = (x, a, b, d) => typeof x === 'number' && isFinite(x) ? clamp(x, a, b) : d;
   const whole = (x, b) => Math.floor(num(x, 0, b, 0));
   const arr = x => Array.isArray(x) ? x : [];
@@ -389,24 +418,29 @@ const Sums = (() => {
     const o = obj(old), st = fresh(), c = obj(o.c);
     st.n = whole(o.n, 1e7);
     const s = obj(o.s), l = obj(o.l);
-    Object.keys(STEP).forEach(id => { const x = s[id]; if (Array.isArray(x)) { const b = whole(x[1], 999); if (b) st.s[id] = [r2(num(x[0], 0, 1, .3)), b, Math.min(b, whole(x[2], 999))]; } });
-    Object.keys(LADDER).forEach(id => { const x = l[id]; if (Array.isArray(x)) st.l[id] = [r2(num(x[0], 0, LADDER[id].list.length - 1, LADDER[id].from)), whole(x[1], 1e7), r2(num(x[2], 0, 1, .5)), r2(num(x[3], 0, 1, 0))]; });
+    Object.keys(STEP).forEach(id => { const x = s[id]; if (Array.isArray(x)) { const b = whole(x[1], 999); if (b) st.s[id] = [r2(num(x[0], 0, 1, .3)), b, Math.min(b, whole(x[2], 999)), Math.min(b, whole(x.length > 3 ? x[3] : x[2], 999))]; } });
+    Object.keys(LADDER).forEach(id => { const x = l[id]; if (Array.isArray(x)) st.l[id] = [r2(num(o.v === 2 ? x[0] : moved(id, num(x[0], 0, 999, LADDER[id].from)), 0, LADDER[id].list.length - 1, LADDER[id].from)), whole(x[1], 1e7), r2(num(x[2], 0, 1, .5)), r2(num(x[3], 0, 1, 0))]; });
+    if (o.v !== 2 && st.l.d100 && !core(st)) st.l.d100[3] = Math.min(.97, st.l.d100[3]);
+    st.t = whole(o.t, 1e6);
+    st.m = arr(o.m).filter(x => Array.isArray(x) && fact(STEP[x[0]]) && isFinite(x[1]) && isFinite(x[3]) && [P, N, T, D].includes(x[2])).slice(0, 6).map(x => [x[0], whole(x[1], 100), x[2], whole(x[3], 100), whole(x[4], st.t + 3), whole(x[5], 2)]).filter(x => { const v = calc(x[1], x[2], x[3]); return v >= 0 && v <= 100 && v % 1 === 0; });
     st.r = arr(o.r).filter(word).slice(-MEM);
     st.q = arr(o.q).filter(x => Array.isArray(x) && STEP[x[0]]).slice(0, 3).map(x => [x[0], word(x[1]) ? x[1] : '', whole(x[2], 20), x[3] === 2 ? 2 : 1]);
     st.c = round(known(c.l));
     st.c.s = arr(c.s).filter(x => STEP[x]).slice(0, ROUND);
     st.c.k = arr(c.k).filter(word).slice(0, ROUND);
     st.c.a = arr(c.a).filter(x => typeof x === 'number' && isFinite(x)).slice(0, ROUND);
-    st.c.b = whole(c.b, 2);
+    st.c.b = whole(c.b, 2); st.c.o = whole(c.o, 2); st.c.f = whole(c.f, 2);
     st.k = [0, 1, 2, 3].map(i => r2(num(arr(o.k)[i], 0, 20, 0)));
     st.f = whole(o.f, 9);
     st.g = whole(o.g, 99);
     return st;
   }
+  const fact = s => !!s && s.kind === 'sum' && s.lv !== 'd100' && s.w > .3;
+  const core = st => CORE.every(s => { const x = st.s[s.id]; return x && x[3] > 1 && x[0] >= .6; });
   // every door mends what it is given, in place, so that a damaged state can never stop the game
   function mend(st) {
     if (!st || typeof st !== 'object') return fresh();
-    const good = st.v === 1 && st.s && st.l && Array.isArray(st.r) && Array.isArray(st.q) && Array.isArray(st.k) && st.k.length === 4 && st.c && Array.isArray(st.c.s) && Array.isArray(st.c.k) && Array.isArray(st.c.a) && LADDER[st.c.l]
+    const good = st.v === 2 && Array.isArray(st.m) && st.m.every(x => Array.isArray(x) && fact(STEP[x[0]])) && isFinite(st.t) && st.s && st.l && Array.isArray(st.r) && Array.isArray(st.q) && Array.isArray(st.k) && st.k.length === 4 && st.c && Array.isArray(st.c.s) && Array.isArray(st.c.k) && Array.isArray(st.c.a) && LADDER[st.c.l]
       && isFinite(st.n) && isFinite(st.f) && isFinite(st.g) && Object.values(st.s).every(Array.isArray) && Object.keys(st.l).every(k => LADDER[k] && Array.isArray(st.l[k]) && st.l[k].every(isFinite) && st.l[k][0] >= 0 && st.l[k][0] < LADDER[k].list.length)
       && st.q.every(x => Array.isArray(x) && STEP[x[0]]) && st.c.s.every(x => STEP[x]);
     if (!good) { const f = fix(st); Object.keys(st).forEach(k => delete st[k]); Object.assign(st, f); }
@@ -419,8 +453,8 @@ const Sums = (() => {
     }
     return st.l[lv];
   }
-  const credit = (st, id) => { const x = st.s[id]; return x && x[2] ? clamp((x[0] - .35) / .5, 0, 1) : 0; };
-  const skill = (st, id) => { const x = st.s[id]; return x ? x[0] * (x[2] ? 1 : .5) : 0; };
+  const credit = (st, id) => { const x = st.s[id]; return x && x[3] ? clamp((x[0] - .35) / .5, 0, 1) : 0; };
+  const skill = (st, id) => { const x = st.s[id]; return x ? x[0] * (x[3] ? 1 : .5) : 0; };
   function pooled(st) {                                                          // for "everything together": what she has met, in order of difficulty
     const met = LADDER.mix.list.filter(s => skill(st, s.id) >= .35);
     const away = Object.keys(st.l).reduce((a, lv) => a + (lv === 'mix' ? 0 : st.l[lv][1]), 0);
@@ -448,6 +482,7 @@ const Sums = (() => {
     const late = x => x[2] < ROUND ? 20 : x[2];                                  // one that was put off lets the newer ones go first
     st.q.sort((a, b) => late(a) - late(b)).forEach((x, i) => { x[2] = i + 1; });
     st.c = round(lv);
+    st.t++;
     st.f = 0;
     st.g = Math.min(st.g, 2);
     return st;
@@ -458,6 +493,7 @@ const Sums = (() => {
     const c = st.c, back = st.q.filter(x => x[2] < ROUND), spare = i < 6 ? 1 : 0;
     if (s.w < .3 && c.s.some(x => STEP[x].w < .3)) return false;                 // zeros and ones: seldom
     if (count(c.s, s.id) + 1 + (soft ? 0 : spare) > 3) return false;
+    if (s.id === 'd100-hundred' && c.s.includes(s.id)) return false;
     if (back.some(x => x[0] === s.id)) return false;
     if (i > 1 && c.s[i - 1] === s.id && c.s[i - 2] === s.id) return false;
     if (!plain(s)) {
@@ -492,7 +528,9 @@ const Sums = (() => {
         const x = L.at[s.id], d = (x - pos) / wide, know = skill(st, s.id), asked = st.s[s.id];
         if (x > roof && x > ends[0] + 2) return 0;
         let v = d > 0 ? Math.exp(-Math.pow(d / 1, 2)) : Math.exp(-Math.pow(d / 1.9, 2)) + (x < L.from && pos > L.from + 1 ? 0 : .02) + (x >= L.from && d > -9 ? .22 * (1 - know) : 0);
-        v *= s.w * (asked ? asked[1] > 2 && know < .35 ? .25 : 1.25 - .7 * know : 1.1) * [1, .45, .15, 0][Math.min(3, count(c.s, s.id))] * group(s);
+        const c5 = CORE.includes(s) && x < pos + .6;
+        if (c5) v = Math.max(v, pos > ends[1] * .72 ? .75 : !asked || asked[3] < 2 ? .4 : 0);                                // crossing the ten is never lost sight of
+        v *= s.w * (asked ? asked[1] > 2 && know < .35 ? .25 : 1.25 - .7 * know : 1.1) * (c5 && !c.s.includes(s.id) && pos > ends[1] * .72 ? 1.5 : 1) * [1, .45, .15, 0][Math.min(3, count(c.s, s.id))] * group(s);
         if (s.id === last) v *= .35;
         if (!plain(s)) v *= last && !plain(STEP[last]) ? .3 : sums > 3 ? 3 : 1.2;
         return v;
@@ -521,13 +559,19 @@ const Sums = (() => {
       else if (st.f > 1) { if (i + 1 < ROUND) { x[2] = i + 1; st.q.push(x); } }                                     // the smaller brick waits for a success too
       else { step = s; sign = x[1]; c.b = x[3]; }
     }
+    let known1 = null;                                                           // a fact she missed in an earlier round, the very same one
+    if (!step && i > 2 && i < 6 && c.f < 2 && st.f < 2) {
+      known1 = st.m.find(x => (!c.f || skill(st, x[0]) >= .35) && x[4] <= st.t && (L.at[x[0]] !== undefined) && !c.k.includes(twin(x[1] + x[2] + x[3])) && fits(st, STEP[x[0]], i, true));
+      if (known1) { step = STEP[known1[0]]; c.f++; }
+    }
     if (!step) step = choose(st, lv, R, i);
 
     // the numbers: nothing from this round, nothing from the last 60 while the step has room, no answer twice in a row
     const old = new Map();
     st.r.forEach((k, j) => old.set(k, j));
     let best = null, cost = 1e9;
-    for (let t = 0; t < 400; t++) {
+    if (known1) best = sum(known1[1], known1[2], known1[3]);
+    for (let t = 0; t < 400 && !known1; t++) {
       const q = draw(step, R), k = twin(name(q));
       let p = c.k.includes(k) ? 1e6 : old.has(k) ? 1e4 + old.get(k) : 0;
       if (t < 60 && p < 1e4) {
@@ -543,6 +587,8 @@ const Sums = (() => {
     if (b.rank >= 0) st.k = st.k.map((x, j) => r2(x * .95 + (j === b.rank ? 1 : 0)));
     st.r.push(key);
     if (st.r.length > MEM) st.r.splice(0, st.r.length - MEM);
+    if (known1) b.ex.again = true;
+    else { const x = st.s[step.id]; if (step.kind === 'sum' && !c.b && i > 1 && c.o < 2 && !st.f && x && x[0] >= .85 && x[3] > 3) { b.ex.own = true; c.o++; } }   // she writes the answer herself
     c.s.push(step.id); c.k.push(key); c.a.push(result(best));
     return b.ex;
   }
@@ -554,23 +600,29 @@ const Sums = (() => {
   const result = q => q.k === 'sum' ? calc(q.a, q.o, q.b) : q.k === 'gap' ? (q.hole ? q.b : q.a) : q.k === 'chain' ? q.rest.reduce((v, x, i) => i % 2 ? calc(v, q.rest[i - 1], x) : v, q.a) : -1;
 
   // ---------- after an answer ----------
-  function mark(st, ex, ok, sec) {
+  function mark(st, ex, ok, sec, aided) {
     st = mend(st);
     const s = ex && STEP[ex.step];
     if (!s) return st;
     ok = !!ok;
+    aided = ok && !!aided;                                                       // right, but only with the picture: nothing is proven yet
     sec = typeof sec === 'number' && sec >= 0 && isFinite(sec) ? sec : s.sec * 1.5;
+    if (ex.own) sec = Math.max(0, sec - 3);
     const quick = sec <= s.sec, slow = sec > s.sec * 3;
     st.n++;
-    const x = st.s[s.id] || (st.s[s.id] = [ok ? .55 : .3, 0, 0]);
-    x[0] = r2(clamp(x[0] + ((ok ? quick ? 1 : slow ? .88 : .94 : 0) - x[0]) * .42, 0, 1));
+    const x = st.s[s.id] || (st.s[s.id] = [ok && !aided ? .55 : .3, 0, 0, 0]);
+    if (!aided) x[0] = r2(clamp(x[0] + ((ok ? quick ? 1 : slow ? .88 : .94 : 0) - x[0]) * .42, 0, 1));
     x[1] = Math.min(999, x[1] + 1);
-    if (ok) x[2] = Math.min(x[1], x[2] + 1);
+    if (ok && !aided) { x[2] = Math.min(x[1], x[2] + 1); x[3] = Math.min(x[1], x[3] + 1); }
+    remember(st, s, ex, ok, aided);
 
     const lv = st.c.l, L = LADDER[lv], p = place(st, lv), at = L.at[s.id], i = Math.max(0, st.c.s.length - 1), big = lv === 'mix' ? 2.5 : 1;
     p[1]++;
-    p[2] = r2(p[2] + ((ok ? 1 : 0) - p[2]) * .06);
-    if (ok) {
+    if (!aided) p[2] = r2(p[2] + ((ok ? 1 : 0) - p[2]) * .06);
+    if (aided) {
+      st.f = 0; st.g = 0;
+      if (at !== undefined && at > p[0] - 2 * big) p[0] -= .2 * big;
+    } else if (ok) {
       st.f = 0;
       st.g++;
       if (at !== undefined) {
@@ -592,6 +644,20 @@ const Sums = (() => {
     p[3] = r2(Math.max(p[3], raw(st, lv)));
     return st;
   }
+  // a fact missed once is asked again as it was: in the next round, then two or three rounds later
+  function remember(st, s, ex, ok, aided) {
+    if (!fact(s) || !Array.isArray(ex.show)) return;
+    const a = +ex.show[0], o = ex.show[1], b = +ex.show[2], k = twin(a + o + b), j = st.m.findIndex(x => twin(x[1] + x[2] + x[3]) === k);
+    if (ok) {
+      if (j < 0) return;
+      const x = st.m[j];
+      if (!aided && ++x[5] > 1) st.m.splice(j, 1); else x[4] = st.t + 2 + (st.n & 1);
+    } else {
+      if (j >= 0) st.m.splice(j, 1);
+      st.m.push([s.id, a, o, b, st.t + (skill(st, s.id) < .2 ? 2 : 1), 0]);                  // a step that fails every time: not twice in every round
+      if (st.m.length > 6) st.m.shift();
+    }
+  }
   // a mistake comes back 2 or 3 examples later in other numbers; if that goes wrong too, the smaller brick under it comes instead
   function back(st, s, ex, i) {
     const again = st.c.b === 1, o = Array.isArray(ex.show) ? ex.show[1] : '';
@@ -612,8 +678,9 @@ const Sums = (() => {
     if (lv === 'mix') return Math.min(1, p[1] / 48) * clamp((p[2] - .45) / .33, 0, 1);
     const L = LADDER[lv];
     let a = 0, b = 0;
-    LIST[lv].forEach(s => { a += s.w * (st.s[s.id] ? credit(st, s.id) : L.at[s.id] < p[0] - 1 ? .5 : 0); b += s.w; });
-    return Math.min(1, a / b / .88);
+    LIST[lv].forEach(s => { const far = L.at[s.id] < p[0] - 4, x = st.s[s.id]; a += s.w * (x ? far && x[3] && x[0] > .7 ? Math.max(.95, credit(st, s.id)) : credit(st, s.id) : far ? .7 : L.at[s.id] < p[0] - 1 ? .5 : 0); b += s.w; });
+    const v = Math.min(1, a / b / .88);
+    return lv === 'd100' && !core(st) ? Math.min(.97, v) : v;
   }
   function part(st, lv) { st = mend(st); const p = st.l[known(lv)]; return p ? clamp(p[3], 0, 1) : 0; }        // the best so far: the picture never goes back
   const done = (st, lv) => part(st, lv) >= 1;

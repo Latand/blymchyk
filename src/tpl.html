@@ -33,7 +33,8 @@ window.addEventListener('error', function (e) { if (!window.blOn) window.blFail(
 /*TEST*/
 let begun = false; const run = () => { if (begun) return; begun = true; try { start(); } catch (e) { self.blFail(e); } };
 setTimeout(run, 900);                              // never wait for the letters longer than this
-if (document.fonts && document.fonts.load) Promise.all([document.fonts.load('900 20px NunitoL', '12'), document.fonts.load('900 20px NunitoC', 'їж')]).then(run, run); else run();
+const late = () => { if (begun) { try { repaint(); } catch (e) { console.error(e); } } else run(); };
+if (document.fonts && document.fonts.load) Promise.all([document.fonts.load('900 20px NunitoL', '12'), document.fonts.load('900 20px NunitoC', 'їж')]).then(late, run); else run();
 })();
 </script>
 </body>

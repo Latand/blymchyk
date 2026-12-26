@@ -1,15 +1,15 @@
 /* All sounds are made here, there are no audio files. Nothing breaks when sound is not available. */
 const Snd = (() => {
-  let ac = null, out = null, last = 0; const PEN = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26], hz = n => 349.2 * Math.pow(2, n / 12), pen = i => PEN[((i % 12) + 12) % 12];
+  let ac = null, out = null, last = 0, asked = -1e4; const PEN = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26], hz = n => 349.2 * Math.pow(2, n / 12), pen = i => PEN[((i % 12) + 12) % 12];
   function on() {
     if (!Store.d.snd) return;
     try {
       if (!ac) { const C = self.AudioContext || self.webkitAudioContext; if (!C) return; ac = new C(); out = ac.createGain(); out.gain.value = .5; const c = ac.createDynamicsCompressor(); out.connect(c); c.connect(ac.destination); }
-      if (ac.state !== 'running') { const p = ac.resume(); if (p && p.catch) p.catch(() => {}); }
+      if (ac.state !== 'running') { asked = self.performance.now(); const p = ac.resume(); if (p && p.catch) p.catch(() => {}); }
     } catch (e) { ac = null; }
   }
   function tone(f, at = 0, d = .25, type = 'sine', v = .3, f2) {
-    if (!ac || !Store.d.snd || ac.state !== 'running' || !(f > 0)) return;
+    if (!ac || !Store.d.snd || !(f > 0) || (ac.state !== 'running' && self.performance.now() - asked > 400)) return;   // just being woken: its clock stands still till then, so the notes are not lost
     try {
       const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d);
       g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(v, t + .008); g.gain.exponentialRampToValueAtTime(.0001, t + d); o.connect(g); g.connect(out); o.start(t); o.stop(t + d + .03);
