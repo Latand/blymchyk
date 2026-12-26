@@ -155,7 +155,7 @@ const Play = {
   swing(p) { const i = this.lamps.findIndex((l, i) => { const q = l && l.on && this.st.place(i); return q && Math.hypot(p.x - q.x, p.y - q.y) < Math.max(24, 42 * q.s); }); if (i < 0) return false; this.lamps[i].sw = T; const q = this.st.place(i); Snd.kal(i); Fx.burst(q.x, q.y, 5, { v: .5, g: 60, s: .7 }); return true; },
   key(k) {
     if (this.phase === 'friend') { if (k === 'ok') { const b = this.btns.find(b => b.id === 'next'); if (b) b.tap(); } return; } if (this.phase !== 'ask' || T - this.t0 < .25) return; this.touched = T;
-    if (this.own) { if (k === 'del') this.typed = this.typed.slice(0, -1); else if (typeof k === 'number') this.type(String(k)); return; } if (typeof k !== 'number' || k < 1) return; const o = this.o.filter(o => !o.off)[k - 1]; if (o) this.choose(o);
+    if (this.own) { if (k === 'del') this.typed = this.typed.slice(0, -1); else if (typeof k === 'number') this.type(String(k)); return; } if (typeof k !== 'number' || k < 1) return; const o = this.o[k - 1]; if (o && !o.off) this.choose(o);
   },
   aid() {
     const e = this.ex, h = e.help; if (e.kind !== 'pair') return h; const total = +((h && h.total) || e.show[e.show.length - 1]), a = +this.o[this.sel >= 0 ? this.sel : e.good[0]].v; return this.pa && this.pa.a === a && this.pa.total === total ? this.pa : this.pa = { t: 'pair', a, total };
