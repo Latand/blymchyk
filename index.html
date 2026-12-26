@@ -4944,10 +4944,10 @@ const Play = {
     if (low) { F.z = H * .5; F.y = H * .46; F.ty = 26; const nw = wide((F.p || {}).name || '', F.np), more = this.next ? r * 2 + 20 : 0, all = nw + 24 + 2 * r + more, x = (W - all) / 2; F.nx = x + nw / 2; F.ny = by; F.b = [{ x: x + nw + 24 + r, y: by }]; if (this.next) F.b.push({ x: x + nw + 24 + 3 * r + 20, y: by }); }
     else { F.z = Math.min(W * .78, H * .5); F.y = (by - r * 1.2 - F.np * 1.6) * .54 + L.r * .6; F.ty = Math.max(EDGE + L.r, F.y - F.z * .5 - F.np * .55); F.nx = W / 2; F.ny = by - r - F.np * .95; F.b = [{ x: this.next ? W / 2 - r * 1.7 : W / 2, y: by }]; if (this.next) F.b.push({ x: W / 2 + r * 1.7, y: by }); }
     const left = secretIds.filter(id=>!Store.d.s[id]).length;
-    F.nearly=left>0 && left<=3;
+    F.nearly=left>0 && (left<=3 || friends().every(p=>Store.d.f[p.id]));
     const early = () => T - F.t < 1.1; this.btns = this.btns.filter(b => b.id === 'x'); this.btns.push({id:'album',x:W-EDGE-30,y:EDGE+30,r:34,tap:()=>{
       if (this.out) return;
-      Snd.page(); Book.tab=F.nearly ? 1 : 0; Book.seek=F.nearly; go(Book);
+      Snd.page(); Book.tab=F.nearly ? 1 : 0; Book.seek=true; go(Book);
     }});
     this.btns.push({ id: 'next', x: F.b[0].x, y: by, r: r + 8, tap: () => { if (early()) return; if (this.out || !F.isNew) return go(Play); Snd.tap(); this.out = T; } }); if (this.next) this.btns.push({ id: 'lvl', x: F.b[1].x, y: by, r: r + 8, tap: () => { if (early()) return; Snd.good(3); Store.d.lvl = this.lvl = this.next.id; Store.save(); go(Play); } });
   },

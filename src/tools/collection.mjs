@@ -103,7 +103,13 @@ for(let turn=1;turn<=24;turn++) {
   assert.equal(P.phase,'friend');
   assert.equal(count(S.d.f),turn);
   assert.equal(S.d.n,turn);
-  if (turn===12 || turn===23) {
+  if (turn===18) {
+    button('album');
+    assert.equal(B.tab,0);
+    const o=B.sets[0].find(o=>!o.on);
+    assert(o.y>=B.L.head && o.y+o.h<=g.main.height);
+    search(o.id); assert.equal(P.goal.id,o.id);
+  } else if (turn===12 || turn===23) {
     console.log(turn+' unique friends in '+turn+' rounds');
     resume(360,640);
     g.step(1550);
