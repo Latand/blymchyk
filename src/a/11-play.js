@@ -260,7 +260,8 @@ const Play = {
   wake() {
     const F = Store.d.f, p = this.goal || this.chooseFriend(), isNew = p && !F[p.id]; if (p) F[p.id] = (F[p.id] | 0) + 1; Store.d.n++; this.next = null;
     if (isNew && friends().every(p=>F[p.id]) && allSecrets()) Book.finale = true;
-    try { if (Sums.done(Store.d.m, this.lvl)) { const a = Sums.after(this.lvl); if (a && a !== this.lvl) this.next = Sums.LEVELS.find(l => l.id === (a.id || a)); } } catch (e) { console.error(e); } Store.save(); this.phase = 'friend'; this.keep(null); this.out = 0; this.F = { p, isNew, t: T, hop: -9 }; Snd.friend(); this.last();
+    try { if (Sums.done(Store.d.m, this.lvl)) { const a = Sums.after(this.lvl); if (a && a !== this.lvl) this.next = Sums.LEVELS.find(l => l.id === (a.id || a)); } } catch (e) { console.error(e); } if (Book.finale) this.next = null;
+    Store.save(); this.phase = 'friend'; this.keep(null); this.out = 0; this.F = { p, isNew, t: T, hop: -9 }; Snd.friend(); this.last();
   },
   last() {
     const L = this.L, F = this.F, r = F.r = clamp(Math.min(W, H) * .085, 30, 48), low = L.low, by = low ? H - 10 - r : H - Math.max(14, H * .035) - r; F.np = clamp(Math.min(W * .1, H * .075), 26, 54);
@@ -272,7 +273,11 @@ const Play = {
       if (this.out) return;
       Snd.page(); Book.tab=F.nearly ? 1 : 0; Book.seek=true; go(Book);
     }});
-    this.btns.push({ id: 'next', x: F.b[0].x, y: by, r: r + 8, tap: () => { if (early()) return; if (this.out || !F.isNew) return go(Play); Snd.tap(); this.out = T; } }); if (this.next) this.btns.push({ id: 'lvl', x: F.b[1].x, y: by, r: r + 8, tap: () => { if (early()) return; Snd.good(3); Store.d.lvl = this.lvl = this.next.id; Store.save(); go(Play); } });
+    this.btns.push({ id: 'next', x: F.b[0].x, y: by, r: r + 8, tap: () => {
+      if (early()) return;
+      // The familiar next button must not skip the first group photo.
+      if (Book.finale) { Book.tab=0; go(Book); return; }
+      if (this.out || !F.isNew) return go(Play); Snd.tap(); this.out = T; } }); if (this.next) this.btns.push({ id: 'lvl', x: F.b[1].x, y: by, r: r + 8, tap: () => { if (early()) return; Snd.good(3); Store.d.lvl = this.lvl = this.next.id; Store.save(); go(Play); } });
   },
   showFriend(c) {
     const F = this.F, t = T - F.t, a = back(t * 1.7), L = this.L, foot = F.y + F.z * .44, veil = ease(t * 3) * (.5 - .16 * ease((t - 3) / 2)); c.save(); c.globalAlpha = veil; c.fillStyle = '#1b1150'; c.fillRect(0, 0, W, H); c.globalAlpha = ease(t * 2) * .4 * (this.out ? 1 - ease((T - this.out) * 3) : 1); c.translate(W / 2, F.y); c.rotate(T * .12); const g = c.createRadialGradient(0, 0, F.z * .3, 0, 0, F.z * .95); g.addColorStop(0, '#fff0b8'); g.addColorStop(1, 'rgba(255,240,184,0)'); c.fillStyle = g; for (let i = 0; i < 12; i++) { const q = i / 12 * TAU; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, F.z * .95, q, q + .2); c.fill(); } c.restore(); shine(c, W / 2, F.y, F.z * .85, .55 * ease(t * 2)); if (F.isNew && t < 1.6 && Math.random() < 18 * DT) Fx.burst(W / 2 + (Math.random() - .5) * F.z * 1.2, F.y + (Math.random() - .5) * F.z, 6);
@@ -288,7 +293,8 @@ const Play = {
     }
     if (Book.finale && !this.out) {
       Parade.crown(c,bx,by-25,29);
-      if (t>3) Book.finger(c,bx,by,clamp(.46*W,120,200),t%1);
+      shine(c,bx,by,48,.27+.12*Math.sin(4*T));
+      if (t>1.1) Book.finger(c,bx,by,clamp(.46*W,120,200),t%1);
     }
     const hz = F.z * (L.up ? .34 : .42), hx = Math.max(EDGE + hz * .4, W / 2 - .64 * F.z); Hero.draw(c, hx, foot + F.z * .03 - hz * .42, hz, { look: [W / 2, F.y] });                         // in front, so that no tail or wing hides him
     if (F.isNew && !this.out) {

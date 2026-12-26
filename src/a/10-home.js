@@ -21,11 +21,16 @@ const Home = {
     if (!id || Store.d.s[id]) return;
     const z=clamp(Math.min(W,H)*.54,125,210);
     if (id==='melodiia') {
-      for (const q of L.chars) put(c,bit('star', this.lt[q.i] ? '#66f5c1' : '#ffe497'),q.x,L.ty-L.title*.5,L.title/110);
+      const ty=L.ty-L.title*.53;
+      for (const q of L.chars) {
+        const r=clamp(L.title*.19,8,17);
+        panel(c,q.x-r,ty-r,r*2,r*2,r,INK);
+        put(c,bit('star', this.lt[q.i] ? '#66f5c1' : '#ffe497'),q.x,ty,r/12);
+      }
       const q=L.chars.find(q=>!this.lt[q.i]);
       if(q) {
-        this.guide={id,x:q.x,y:L.ty,q,r:clamp(q.w*.46,11,26)};
-        Book.finger(c,q.x,L.ty,z,age%1);
+        this.guide={id,x:q.x,y:ty,q,r:clamp(q.w*.46,11,26)};
+        Book.finger(c,q.x,ty,z,age%1);
       }
     } else if (id==='misyats'||id==='loskit') {
       const moon=id==='misyats';
@@ -76,7 +81,7 @@ const Home = {
   noteY() { return this.L.by; },
   draw(c, dt) {
     const L = this.L, st = this.st, a = back((T - this.t0) * 2.2); st.draw(c, dt); Air.draw(c, dt);
-    if (feast()) bulbs(c, 14 + 2 * L.r + 16, st.moon ? st.moon.x - st.moon.r - 16 : W - 14); if (T - this.t0 > 1.2) { Ahead.start(); Ahead.step(); }
+    if (feast() && this.follow!=='melodiia' && !this.lt.some(Boolean)) bulbs(c, 14 + 2 * L.r + 16, st.moon ? st.moon.x - st.moon.r - 16 : W - 14); if (T - this.t0 > 1.2) { Ahead.start(); Ahead.step(); }
     L.chars.forEach(q => { const on = this.lt[q.i], j = on ? Math.max(0, 1 - (T - on) * 2.4) : 0; if (on) shine(c, q.x, L.ty, L.title * .7, .55); say(c, q.ch, q.x, L.ty - Math.sin(j * Math.PI) * L.title * .28 + Math.sin(T * 1.7 + q.i * .7) * 2, L.title, 'gold', .96 + .04 * a); });
     Hero.draw(c, L.hx, L.hy, L.hz * a, { look: lastTouch() });
     for (const o of this.lv) { const cur = o.l.id === Store.d.lvl, z = L.z * (cur ? 1.06 + .025 * Math.sin(T * 3.4) : .96) * (pressed === 'lv' + o.i ? .92 : 1), y = o.y + Math.sin(T * 1.5) * z * .01, on = .84 + .16 * back((T - this.t0 - .025 * o.i) * 3.2); if (on <= 0) continue; if (cur) shine(c, o.x, y, z * 1.05, .75 + .15 * Math.sin(T * 3.4)); face(c, SIGN[o.l.id] || o.l.name, o.x, y, z * on, o.i, cur ? 1 : o.part * .8); if (o.part >= .999) put(c, bit('star', '#ffd75e'), o.x + z * .4, y - z * .5, z / 70, Math.sin(T * 2) * .2); 
@@ -124,7 +129,7 @@ const Home = {
   down(p) { const b = this.book; if (b && Math.abs(p.x - b.x) < b.w / 2 + 6 && Math.abs(p.y - b.y) < b.h / 2 + 8) pressed = p.k = 'book'; }, move() {}, cancel() { pressed = ''; },
   up(p) {
     pressed = ''; if (p.k === 'book') { const b = this.book; if (Math.abs(p.x - b.x) < b.w / 2 + 20 && Math.abs(p.y - b.y) < b.h) { Snd.page(); Book.tab = p.x>=this.secretX || this.follow && Store.d.s[this.follow] || T-Note.t < 2.2 ? 1 : 0;
-      Book.seek = true; go(Book); } return; } if (p.far) return; const L = this.L;
+      Book.seek = this.follow && Book.tab ? 'back' : true; go(Book); } return; } if (p.far) return; const L = this.L;
     const a=p.guide || this.guided(p);
     if (a) {
       if (a.q) return this.note(a.q);

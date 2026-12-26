@@ -23,7 +23,7 @@ const Hunt = {
     }
     this.layout();
   },
-  back() { Snd.page(); Book.tab=1; Book.seek=true; go(Book); },
+  back() { Snd.page(); Book.tab=1; Book.seek='back'; go(Book); },
   layout() {
     this.st.moon = null;
     const r = this.r = clamp(Math.min(W,H)*.068,23,34);

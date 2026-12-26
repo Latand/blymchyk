@@ -35,6 +35,10 @@ const Parade = {
   leave() {}, down() {}, move() {}, cancel() {},
   up(p) {
     if(p.far) return;
+    const badge=this.badges?.find(b=>Math.abs(p.x-b.x)<b.w/2 && Math.abs(p.y-b.y)<b.h/2);
+    if (badge) {
+      Book.tab=badge.tab; Book.seek=false; Snd.page(); go(Book); return;
+    }
     const f=this.group.find(o=>Math.abs(p.x-o.x)<this.cell*.5 && Math.abs(p.y-o.y)<this.cell*.5);
     if (f) { f.t=T; Snd.kal(this.group.indexOf(f)%11); Fx.burst(f.x,f.y,7,{k:'heart',col:'#ff91bc'}); }
     else if (p.y<this.top) { Fx.rain(34,'star'); Hero.cheer(2); Snd.win(); }
@@ -54,8 +58,10 @@ const Parade = {
     Hero.draw(c,x,y,hero,{look:lastTouch()});
     this.crown(c,x,y-hero*.405,hero*.37);
     const px=Math.min(W*.056,r*.98), spread=Math.min(W*.29,hero*1.13);
+    this.badges=[];
     for (const dir of [-1,1]) {
       const xx=x+dir*spread, yy=y+Math.min(hero*.24,15);
+      this.badges.push({x:xx,y:yy-px*.46,tab:dir>0?1:0,w:Math.max(44,px*3.8),h:Math.max(44,px*3)});
       panel(c,xx-px*1.79,yy-px*.75,px*3.58,px*1.5,px*.75,INK);
       say(c,dir===1?secretScore():this.group.length+'/'+this.group.length,xx,yy,px,'pale');
       if (dir>0) put(c,bit('star','#ffd679'),xx,yy-px*1.44,px/15,.18);

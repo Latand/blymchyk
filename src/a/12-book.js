@@ -1,4 +1,4 @@
-/* The book: friends, and little clues to the secrets until they are found. What she has found stands first. */
+/* The book: friends, and little clues to the secrets until they are found. Newest friends first. Secrets keep their places. */
 const ORDER = ['lis', 'more', 'zyma', 'hmary', 'pechera', 'dahy'];
 /* names of the little scenes: two in every landscape */
 const SCENES = { lis1: 'сова в дуплі', lis2: 'мишка вдома', more1: 'перлина', more2: 'восьминіжка', zyma1: 'сердечка', zyma2: 'зайчик у снігу', hmary1: 'хмаринка', hmary2: 'зірка у відрі', pechera1: 'кристали', pechera2: 'вагонетка', dahy1: 'сова у вікні', dahy2: 'сажотрус' };
@@ -11,11 +11,22 @@ function secretCards() {
 const secretIds = secretCards().map(o=>o.id);
 const Book = {
   btns: [], tab: 0, y: 0, v: 0, big: null,
-  enter() { this.y = this.v = 0; this.big = this.held = null; this.t0 = T; this.layout();
+  enter() {
+    const spot=this.seek==='back' && this.big?.o.sec && this.big.o;
+    const offset=spot && spot.y-this.L.top;
+    this.y = this.v = 0; this.big = this.held = null; this.t0 = T; this.layout();
     if (this.complete && this.finale) {
       this.finale=false; this.seek=false; this.photo(); return;
     }
-    if (this.seek) { this.firstMissing(); this.seek = false; }
+    if (spot && this.tab===1) {
+      const card=this.sets[1].find(o=>o.id===spot.id);
+      // Keep the picture under the same finger, until this page has no more clues.
+      this.y=clamp(card.y0-clamp(offset,0,Math.max(0,H-this.L.top-card.h)),0,this.max);
+      if (this.last.length && !this.last.some(o=>o.y0>=this.y-1 && this.L.top+o.y0+o.h-this.y<=H+1)) {
+        this.firstMissing();
+      }
+    } else if (this.seek) this.firstMissing();
+    this.seek=false;
   },
   photo() { Snd.win(); go(Parade); },
   firstMissing() {
@@ -26,8 +37,8 @@ const Book = {
   resize() { this.layout(); this.y = clamp(this.y, 0, this.max); }, leave() {},
   layout() {
     const m = 14, r = clamp(Math.min(W, H) * .058, 21, 30), L = this.L = { r, m }, cols = L.cols = H < 460 || W >= 900 ? 6 : W >= 560 ? 4 : 3, g = L.g = clamp(W * .016, 9, 18), wd = Math.min(W - 2 * m, 1060); L.head = m * 2 + r * 2; L.top = L.head + g; L.cw = (wd - g * (cols - 1)) / cols; L.lab = clamp(L.cw * .125, 13, 21); L.ch = L.cw + L.lab * 1.7; L.x0 = (W - wd) / 2;
-    const F = Object.keys(Store.d.f), S = Object.keys(Store.d.s), late = a => (x,y) => a.indexOf(y.id)-a.indexOf(x.id);
-    this.sets = [friends().sort((a, b) => ORDER.indexOf(a.world) - ORDER.indexOf(b.world)).map(p => ({ id: p.id, name: p.name, pic: p.id, w: p.world, on: !!Store.d.f[p.id] })).sort(late(F)), secretCards().map(o => ({ ...o, sec: 1, on: !!Store.d.s[o.id] })).sort(late(S))];
+    const F = Object.keys(Store.d.f), late = a => (x,y) => a.indexOf(y.id)-a.indexOf(x.id);
+    this.sets = [friends().sort((a, b) => ORDER.indexOf(a.world) - ORDER.indexOf(b.world)).map(p => ({ id: p.id, name: p.name, pic: p.id, w: p.world, on: !!Store.d.f[p.id] })).sort(late(F)), secretCards().map(o => ({ ...o, sec: 1, on: !!Store.d.s[o.id] }))];
     this.complete = this.sets.every(a=>a.every(o=>o.on));
     this.last = this.sets[this.tab].filter(o=>!o.on);
     for (const A of this.sets) { let y = 0; A.forEach((o, i) => { const c = i % cols; o.x = L.x0 + c * (L.cw + g); o.y0 = y; o.h = L.ch; if (c === cols - 1 || i === A.length - 1) y += L.ch + g; }); A.end = y; A.px = Math.min(L.lab, ...A.map(o => L.cw * .87 / wide(o.name, 1))); }
@@ -159,7 +170,7 @@ const Book = {
       }
       at+=w;
     });
-    return id==='loskit' ? [0,-.14] : [dx/z,my/z];
+    return id==='loskit' ? [0,-.14] : [dx/z,(my-(id==='melodiia' ? px*.52 : 0))/z];
   },
   clue(c, o, x, y, z, t = -1) {
     c.save(); c.translate(x, y);
@@ -184,11 +195,17 @@ const Book = {
       [dx, dy] = a[i];
       a.forEach(([u, v], j) => put(c, bit('star', '#ffedba'), z * u, z * v, z / (demo && j > i ? 380 : 155)));
     } else {
-      const letters = 'Бли', px = z * .36;
-      for(let j=0;j<3;j++) put(c,bit('star','#ffe393'),(j-1)*.23*z,-z*.24,z/145);
-      let at = -wide(letters, px) / 2;
-      [...letters].forEach((s, j) => { const w = wide(s, px); if (j === i) dx = (at + w / 2) / z;
-        say(c, s, at + w / 2, 0, px, 'gold'); at += w; });
+      // Seven notes, one above each of the seven tappable letters.
+      for(let j=0;j<7;j++) {
+        const x=(j-3)*z*.122;
+        put(c,bit('star','#ffe393'),x,-.19*z,z/178);
+      }
+      c.strokeStyle=c.fillStyle='#ffe393'; c.lineWidth=z*.048; c.lineCap='round';
+      c.beginPath(); c.moveTo(-z*.105,.2*z); c.lineTo(-z*.105,.018*z);
+      c.lineTo(z*.16,-.03*z); c.lineTo(z*.16,z*.15); c.stroke();
+      for(const [u,v] of [[-.16,.21],[.105,.16]]) {
+        c.beginPath(); c.ellipse(u*z,v*z,z*.085,z*.066,-.38,0,TAU); c.fill();
+      }
     }
     if (demo) {
       if (beat < rep) this.finger(c, dx * z, dy * z, z, beat % 1);

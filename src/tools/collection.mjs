@@ -91,6 +91,7 @@ for(const [i,id] of secrets.entries()){
     button('album');
   }
   assert.equal(g.G.scr,B); assert.equal(B.tab,1);
+  assert.deepEqual(B.sets[1].map(o=>o.id),secrets,'secret slots moved');
   assert.equal(count(S.d.s),i+1);
   assert.deepEqual(g.err,[]);
 }
@@ -119,12 +120,16 @@ for(let turn=1;turn<=24;turn++) {
   }
 }
 assert(pairs>0);
-button('album');
+button('next');
+assert.equal(S.d.n,24);
 assert.equal(g.G.scr.group?.length,24,'a photo of the entire collection');
-button('x');
-assert.equal(g.G.scr,B);
-assert(B.complete);
-button('photo'); g.resize(640,360); g.step(1200);
+for (const tab of [1,0]) {
+  const b=g.G.scr.badges[tab];
+  tap(b.x,b.y);
+  assert.equal(g.G.scr,B); assert.equal(B.tab,tab);
+  assert(B.complete); button('photo');
+}
+g.resize(640,360); g.step(1200);
 const first=g.G.scr.group[0]; tap(first.x,first.y);
 assert(first.t>0);
 button('x');
